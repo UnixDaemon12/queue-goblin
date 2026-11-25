@@ -1,0 +1,100 @@
+{{define "content"}}{{$v := libraryView .}}
+<header class="pagehead">
+  <div>
+    <h1 class="sr">Library</h1>
+    {{if or $v.Chips $v.Facts}}<p class="summary">{{range $v.Chips}}<span class="chip {{.Class}}"><span class="i" aria-hidden="true"></span>{{.Text}}</span>{{end}}{{with $v.Facts}}<span>{{.}}</span>{{end}}</p>{{end}}
+  </div>
+  {{template "refresh" .}}
+</header>
+{{with .Snapshot}}{{with .Library}}
+
+<section class="section" aria-labelledby="s-storage">
+  <header class="section-head"><h2 id="s-storage">Storage</h2>{{with $v.Disks}}<span class="n">{{.}}</span>{{end}}</header>
+  {{with $v.Volumes}}<ul class="list vols">{{range .}}{{template "lib-vol" .}}{{end}}
+  </ul>{{end}}
+  {{range $v.Same}}<details class="fold vols"><summary>{{.Label}} · {{len .Cards}}</summary><ul class="list">{{range .Cards}}{{template "lib-vol" .}}{{end}}
+  </ul></details>{{end}}
+  {{with $v.Fine}}<details class="fold vols"><summary>Fine · {{len .}}</summary><ul class="list">{{range .}}{{template "lib-vol" .}}{{end}}
+  </ul></details>{{end}}
+  {{if not $v.Disks}}<p class="cell-sub">Sonarr and Radarr reported no root folders.</p>{{end}}
+</section>
+
+{{/* A5 search: the Wanted slot. Search is cut from 1.0, so each app with something wanted gets one line saying where its own search is (view_search_manual.go). */}}
+<section class="section" aria-label="Wanted">
+  <header class="section-head"><h2>Wanted</h2></header>
+  <div class="stats">{{range .Counts}}{{if .Known}}
+    <div class="stat"><span class="num">{{num .Missing}}</span><span class="label">{{app .Service}} missing</span></div>
+    <div class="stat"><span class="num">{{num .CutoffUnmet}}</span><span class="label">{{app .Service}} below the cutoff</span></div>{{else}}
+    <div class="stat unknown"><span class="num">?</span><span class="label"><span class="i" aria-hidden="true"></span>{{app .Service}} not read</span></div>{{end}}{{end}}
+  </div>
+  {{with manualSearch .Counts}}<details class="fold"><summary>How to search</summary>{{range .}}<p>{{.}}</p>{{end}}</details>{{end}}
+  <p class="cell-sub">Monitored items only. Below the cutoff, the app keeps looking for a better copy.</p>
+</section>
+{{/* end A5 search: the Wanted slot */}}
+
+{{with .View}}<section class="section cal" id="coming-up" aria-labelledby="s-soon">
+  <header class="section-head"><h2 id="s-soon">Coming up</h2>{{with .Items}}<span class="n">{{len .}}</span>{{end}}</header>
+  {{with $v.Causes}}<h3>At risk</h3>
+  <ul class="list risk">{{range .}}<li><a class="cell {{.Class}}" href="{{.Href}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{clean .Title}}</span><span class="cell-sub">{{.Facts}}</span></span><span class="cell-end">{{template "chip" .Class}}</span></a></li>{{end}}
+  </ul>{{end}}
+  {{$a := agenda .Items}}{{range $a.Open}}{{template "lib-day" .}}{{end}}
+  {{range $a.Weeks}}<details class="fold"><summary>{{.Label}} · {{.Count}}</summary>{{range .Days}}{{template "lib-day" .}}{{end}}</details>{{end}}
+  {{if and (not .Items) (not .NotMonitored)}}{{template "empty" (emptyState (printf "Nothing airs or releases in the next %d days." .Days) "")}}
+  {{else if not .Items}}{{template "empty" (emptyState (printf "Nothing that is monitored airs or releases in the next %d days." .Days) "")}}{{end}}
+  {{with .NotMonitored}}<details class="fold"><summary>Not monitored · {{len .}}</summary>{{range (agenda .).All}}{{template "lib-day" .}}{{end}}</details>{{end}}
+  {{if .More}}<p class="cell-sub">And {{num .More}} more.</p>{{end}}
+</section>{{end}}
+
+{{with $v.Media}}<section class="section media ends" aria-labelledby="s-media">
+  <header class="section-head"><h2 id="s-media">{{.Name}}</h2>{{if and .Up (ne .Status "ok")}}{{template "chip" .Status}}{{end}}</header>
+  {{if .Up}}<div class="stats">
+    <div class="stat"><span class="num">{{num .Movies}}</span><span class="label">{{word .Movies "movie" "movies"}}</span></div>
+    <div class="stat"><span class="num">{{num .Series}}</span><span class="label">series</span></div>
+    <div class="stat"><span class="num">{{num .Episodes}}</span><span class="label">{{word .Episodes "episode" "episodes"}}</span></div>
+  </div>{{end}}
+  {{with .Checks}}<ul class="list">{{range .}}{{template "lib-check" .}}{{end}}
+  </ul>{{end}}
+  {{if .Up}}<p class="cell-sub">{{.Name}} {{clean .Version}}{{if .Scan.Running}} · scanning now{{else if .Scan.Never}} · never scanned{{else if not .Scan.Ended.IsZero}} · {{if eq .Scan.Result "Completed" ""}}scanned{{else}}scan {{lower .Scan.Result}}{{end}} {{sinceText .Scan.Ended}}{{end}}</p>{{end}}
+</section>{{end}}
+
+{{/* What could not be read comes after what was read: a grey Unknown never leads over a red disk. */}}
+{{with $v.Errors}}<section class="section" aria-labelledby="s-unread">
+  <header class="section-head"><h2 id="s-unread">Could not read</h2>{{template "chip" "unknown"}}<span class="n">{{len .}}</span></header>
+  <ul class="list">{{range .}}
+    <li>{{if .Detail}}<details class="cell-fold"><summary class="cell unknown">{{template "lib-err" .}}</summary><div class="fold-body"><p>{{clean .Detail}}</p></div></details>{{else}}<div class="cell unknown">{{template "lib-err" .}}</div>{{end}}</li>{{end}}
+  </ul>
+</section>{{end}}
+{{/* feat/library-insights: F05 "Settings that will bite" goes here (roadmap 2.4). */}}
+{{/* feat/library-insights: F11 "Where the space goes" goes here (roadmap 2.4). */}}
+
+{{with $v.Known}}<section class="section known" aria-labelledby="s-known">
+  <details class="cell-fold"><summary class="cell"><h2 class="cell-title" id="s-known">Worth knowing</h2><span class="cell-end">{{with $v.KnownWorst}}{{template "chip" .}}{{end}}<span class="n">{{len .}}</span></span></summary>
+  <ul class="list">{{range .}}<li class="cell {{pill .Status}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span><span class="sr">{{label .Status}}: </span>{{clean .Summary}}</span></span></li>{{end}}
+  </ul></details>
+</section>{{end}}
+{{else}}
+<section class="section">{{if .Watches "sonarr" "radarr"}}<ul class="list"><li><a class="cell unknown" href="/links"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">No library to show</span><span class="cell-sub">Sonarr and Radarr not reached · see Links</span></span></a></li></ul>{{else}}<ul class="list"><li><a class="cell" href="{{if settingsOn}}/settings{{else}}/apps#add{{end}}"><span class="i lead i-gear" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Add Sonarr or Radarr</span> <span class="cell-sub">Their library shows here</span></span></a></li></ul>{{end}}</section>
+{{end}}{{else}}
+<section class="section"><ul class="list"><li class="cell unknown"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">The first check is still running</span></span></li></ul></section>
+{{end}}
+{{end}}
+
+{{define "lib-err"}}<span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{clean .Title}}</span>{{with .Sub}}<span class="cell-sub">{{clean .}}</span>{{end}}</span>{{end}}
+
+{{define "lib-unreachable"}}<span class="chip fail"><span class="i" aria-hidden="true"></span>Not reachable</span>{{end}}
+
+{{/* A disk: its path, meter, facts and chip; its root folders as small
+     cells in the fold, a path over its facts. */}}
+{{define "lib-vol"}}<li><details class="cell-fold"{{if .Open}} open{{end}}><summary class="cell dl {{.Class}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{clean .Title}}</span><span class="cell-meter">{{if .Meter}}<meter value="{{printf "%.3f" .Used}}" aria-label="Space used"></meter>{{end}}<span class="cell-sub">{{.Facts}}</span></span></span><span class="cell-end">{{with .Chip.Text}}<span class="chip {{$.Chip.Class}}"><span class="i" aria-hidden="true"></span>{{.}}</span>{{end}}</span></summary><div class="fold-body"><ul class="list">{{range .Folders}}<li><span class="cell-title mono">{{clean .Path}}</span><span class="cell-sub">{{app .Service}}{{with .Unmapped}} · {{.}} {{word . "folder" "folders"}} not in the library{{end}}{{with .SameAs}} · same disk as {{clean .}}{{end}}{{if not .Accessible}} {{template "lib-unreachable"}}{{end}}</span></li>{{end}}</ul></div></details></li>{{end}}
+
+{{/* One of the media server's checks: a chip when it is not fine, its
+     why in the cell's fold. */}}
+{{define "lib-check"}}{{if .Why}}<li><details class="cell-fold"><summary class="cell {{.Status}}">{{template "lib-check-row" .}}</summary><div class="fold-body"><p>{{clean .Why}}</p></div></details></li>{{else}}<li class="cell {{.Status}}">{{template "lib-check-row" .}}</li>{{end}}{{end}}
+{{define "lib-check-row"}}<span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{clean .Title}}</span>{{with .Facts}}<span class="cell-sub">{{.}}</span>{{end}}</span>{{if ne .Status "ok"}}<span class="cell-end">{{template "chip" .Status}}</span>{{end}}{{end}}
+
+{{/* One day of Coming up: its name as a band, then its rows (libRows). */}}
+{{define "lib-day"}}<h3>{{.Label}}</h3><ul class="list">{{range libRows .Items}}{{template "upcoming" .}}{{end}}</ul>{{end}}
+
+{{/* A Coming up row: its title, then its time, episode or kind, its
+     apps, and its risk tag, or "have it", or when Radarr looks for it. */}}
+{{define "upcoming"}}{{$u := .Soon.Upcoming}}<li class="cell"><span class="cell-main"><span class="cell-title">{{clean $u.Title}}</span><span class="cell-sub">{{clock $u.When}} · {{if $u.Episode}}{{$u.Episode}}{{else if eq $u.Kind "cinemas"}}in cinemas{{else}}{{$u.Kind}} release{{end}} · {{.Apps}}{{if $u.HasFile}} · have it{{else if $u.Monitored}}{{if .Tag}} <span class="chip {{.Pill}}"><span class="i" aria-hidden="true"></span>{{.Tag}}</span>{{else if not .LooksFrom.IsZero}} · looked for from {{dayAhead .LooksFrom}}{{else if .NoDate}} · no release date yet{{end}}{{end}}</span></span></li>{{end}}

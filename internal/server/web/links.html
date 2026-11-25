@@ -1,0 +1,75 @@
+{{define "content"}}{{$v := linksView .Snapshot}}
+<header class="pagehead">
+  <div><h1 class="sr">Links</h1>{{with $v}}{{if or .Broken .Unknown .Facts}}
+    <p class="summary">{{if .Broken}}<span class="chip {{.Worst}}"><span class="i" aria-hidden="true"></span>{{.BrokenN}} broken</span> {{end}}{{if .Unknown}}<span class="chip unknown"><span class="i" aria-hidden="true"></span>{{.UnknownN}} unknown</span> {{end}}{{with .Facts}}<span class="facts">{{.}}</span>{{end}}</p>{{end}}{{end}}</div>
+  {{template "refresh" .}}
+</header>
+{{with $v}}
+{{if .Broken}}
+<section class="section flat linkcards" aria-labelledby="s-broken">
+  <header class="section-head"><h2 id="s-broken">Broken now</h2> <span class="n">{{.BrokenN}}</span>{{if eq .Worst "fail"}} {{template "recheck" $.CSRF}}{{end}}</header>
+  {{range .Broken}}{{template "link-card" .}}{{end}}
+</section>
+{{end}}{{if .Unknown}}
+<section class="section flat linkcards" aria-labelledby="s-unknown">
+  <header class="section-head"><h2 id="s-unknown">Status unknown</h2> <span class="n">{{.UnknownN}}</span></header>
+  {{range .Unknown}}{{template "link-card" .}}{{end}}
+</section>
+{{end}}{{if or .Broken .Unknown}}{{else if or .Recovered .Notes .Working}}
+<section class="section">{{template "empty" (emptyState "Every link works" "")}}</section>
+{{else}}
+<section class="section"><ul class="list"><li><a class="cell" href="{{if settingsOn}}/settings{{else}}/apps#add{{end}}"><span class="i lead i-gear" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Add your apps</span> <span class="cell-sub">How they connect shows here</span></span></a></li></ul></section>
+{{end}}
+{{if or .Recovered .Notes .Working}}
+<section class="section others" aria-labelledby="s-other">
+  <header class="section-head"><h2 id="s-other">Other links</h2></header>
+  <ul class="list">
+    {{with .Recovered}}{{template "link-fold" (linkFold "Recovered in the last 24\u00a0h" "ok" .)}}{{end}}
+    {{with .Notes}}{{template "link-fold" (linkFold "Notes" "info" .)}}{{end}}
+    {{with .Working}}{{template "link-fold" (linkFold "Working" "ok" .)}}{{end}}
+  </ul>
+</section>
+{{end}}
+{{else}}
+<section class="section"><p class="notice">The first check is still running.</p></section>
+{{end}}
+{{end}}
+
+{{/* A problem card: its title and chip, its facts line, a tag for each of
+     the first links of a group and "+N more", and a fold only when there is
+     more to say. */}}
+{{define "link-card"}}<article class="card problem {{.Status}}">
+    <header class="card-head"><h3>{{clean .Title}}</h3> {{template "chip" .Status}}</header>
+    <p class="cell-sub">{{clean .Facts}}</p>{{with .Ends}}
+    <p class="cell-sub tags">{{range .}}<span class="tag">{{.}}</span> {{end}}{{with $.More}}<span class="tag">+{{.}} more</span>{{end}}</p>{{end}}{{if .Detail}}
+    <details class="fold"><summary>Why and how to fix</summary>
+      {{range .Links}}{{template "link-detail" .}}{{end}}
+      {{range .Hints}}<p class="notice">{{clean .}}</p>{{end}}
+    </details>{{end}}
+  </article>
+  {{end}}
+
+{{/* A fold of links: its name and count, then a cell per link, which
+     the fold's name describes once (its shape, no chip). A link with details
+     (evidence, a layer that is not OK, a fix) folds them; a working one
+     with none is a plain cell. */}}
+{{define "link-fold"}}<li><details class="cell-fold"><summary class="cell {{.State}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Name}}</span></span> <span class="cell-end"><span class="n">{{len .Rows}}</span></span></summary>
+  <ul class="list">{{range .Rows}}{{if .Details}}
+    <li><details class="cell-fold"><summary class="cell {{$.State}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Ends}}</span> <span class="cell-sub">{{clean .Facts}}</span></span></summary><div class="fold-body">{{template "link-detail" .}}{{with .Hint}}<p class="notice">{{clean .}}</p>{{end}}</div></details></li>{{else}}
+    <li class="cell {{$.State}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Ends}}</span> <span class="cell-sub">{{clean .Facts}}</span></span></li>{{end}}{{end}}
+  </ul></details></li>{{end}}
+
+{{/* One link's details: its summary in full when it says more than the
+     facts line (named when its card holds several links, with its status
+     word when the card's chip shows another), then the layers
+     Queue Goblin tested and the evidence, in one code block, and where the app
+     runs. */}}
+{{define "link-detail"}}{{if .Named}}<p><strong>{{.Ends}}</strong>{{with .Word}} · {{.}}{{end}}{{with .Said}}: {{clean .}}{{end}}</p>{{else}}{{with .Said}}<p>{{clean .}}</p>{{end}}{{end}}
+{{if or .Steps .Evidence}}<pre class="code">{{range .Steps}}{{linkLayer .Layer}} · {{label .Status}}{{with .Detail}} · {{clean .}}{{end}}
+{{end}}{{range .Evidence}}{{clean .}}
+{{end}}</pre>{{end}}
+{{range .Where}}<p>Where it runs: {{clean .}}</p>{{end}}{{end}}
+{{/* "Check all again" (actions spec 3.4, D12): the page's one recheck
+     form, the same markup on every page but its back (one shared partial
+     can replace them all). */}}
+{{define "recheck"}}<form class="tools refresh" method="post" action="/refresh"><input type="hidden" name="csrf" value="{{.}}"><input type="hidden" name="back" value="/links"><button class="btn ghost small">Check all again</button></form>{{end}}

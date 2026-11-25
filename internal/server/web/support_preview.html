@@ -1,0 +1,26 @@
+{{define "content"}}
+<div class="read">
+  <header class="pagehead">
+    <div>
+      <h1>Support summary preview</h1>
+      <p class="summary">Nothing is sent. Review this summary before copying it yourself.</p>
+    </div>
+  </header>
+  <section class="section" aria-labelledby="s-support-summary">
+    <header class="section-head"><h2 id="s-support-summary">What it shows</h2></header>
+    <p>The last cached Sonarr and Radarr connection checks only.</p>
+    <p>A passed connection check does not rule out app, queue, library, or import warnings.</p>
+    <p>A failed check does not diagnose the cause. Unknown means the result could not be interpreted.</p>
+    <p>Omitted services were not reported. App types and check results are still visible.</p>
+    <p>No addresses, versions, titles, paths or credentials in the summary.</p>
+    <pre id="support-summary" class="code">{{.Data}}</pre>
+  </section>
+  <section class="section" aria-labelledby="s-support-bundle">
+    <header class="section-head"><h2 id="s-support-bundle">Support bundle</h2></header>
+    <p>A file for an issue report: versions, check results, counts and which settings are set.</p>
+    <p>No addresses, names, paths, titles or secrets.</p>
+    <p><a class="button" href="/settings/support-bundle" download>Download support bundle</a></p>
+    <p><a href="/settings">Back to settings</a></p>
+  </section>
+</div>
+{{end}}

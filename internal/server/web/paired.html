@@ -1,0 +1,94 @@
+{{/* Paired tools (pairing spec 3.7, 6.6; s1-wiring): pairing's alerts
+     as one Needs-you item, as its badge counts them; each pairing a cell
+     with its name, since and last seen; its fingerprint, grants and
+     Revoke (password each time) in the fold; the ended ones folded in the
+     same box. Names are the other tool's own words, escaped here like any
+     remote text. Needs you ends with Dismiss (password; the records
+     stay). Activity folds the newest pairing audit records (P7).
+     Disconnect all sits last, behind a fold, with a danger button. */}}
+{{define "content"}}{{with .Data}}
+<div class="read">
+<header class="pagehead"><div><h1 class="sr">Paired tools</h1>
+  <p class="summary">{{if .Off}}<span class="chip unknown"><span class="i" aria-hidden="true"></span>Off</span>{{else}}<span class="facts">{{len .Pairs}} paired{{if .Waiting}} · {{.Waiting}} waiting{{end}}{{if .Window}} · window open{{end}}</span>{{end}}</p></div></header>
+{{if .Off}}
+{{template "pairing-off" .Off}}
+{{else}}
+{{with .Needs}}<section class="section" aria-labelledby="s-needs">
+  <header class="section-head"><h2 id="s-needs">Needs you</h2><span class="n">1</span></header>
+  {{if eq (len .Alerts) 1}}{{with index .Alerts 0}}<ul class="list"><li><div class="cell warn"><span class="i lead" aria-hidden="true"></span>{{template "pair-alert" .}}<span class="cell-end">{{template "chip" "warn"}}</span></div></li></ul>{{end}}{{else}}<ul class="list pairs"><li><details class="cell-fold"><summary class="cell warn"><span class="i lead" aria-hidden="true"></span>
+    <span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Facts}}</span></span>
+    <span class="cell-end">{{template "chip" "warn"}}</span></summary>
+    <ul class="list">{{range .Alerts}}
+      <li class="cell">{{template "pair-alert" .}}</li>{{end}}
+    </ul></details></li></ul>{{end}}
+  <form method="post" action="/paired/dismiss">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="upto" value="{{.Upto}}">
+    <label for="pw-dismiss">Your Queue Goblin password</label>
+    <input id="pw-dismiss" name="password" type="password" autocomplete="current-password" required maxlength="1024"{{if eq $.Data.Wrong "dismiss"}} aria-invalid="true" aria-describedby="pw-dismiss-err">
+    <p class="field-error" id="pw-dismiss-err">Not the right password.</p>{{else}}>{{end}}
+    <div class="form-actions"><button type="submit" class="ghost small">Dismiss</button></div>
+  </form>
+</section>{{end}}
+<section class="section" aria-labelledby="s-pairs">
+  <header class="section-head"><h2 id="s-pairs">Paired</h2>{{with .Pairs}}<span class="n">{{len .}}</span>{{end}}<span class="tools"><a href="/pairing">Pair a tool</a></span></header>
+  {{if .Pairs}}<ul class="list pairs">{{range .Pairs}}
+    <li><details class="cell-fold"><summary class="cell{{with .Class}} {{.}}{{end}}">{{if $.Data.Leads}}<span class="i lead" aria-hidden="true"></span>{{end}}
+      <span class="cell-main"><span class="cell-title">{{.Name}}</span><span class="cell-sub">Since {{when .Allowed}} · seen {{ago .LastSeen}} ago</span></span>
+      {{if .Word}}<span class="cell-end"><span class="chip {{.Class}}"><span class="i" aria-hidden="true"></span>{{.Word}}</span></span>{{end}}</summary>
+      <div class="fold-body">
+        {{if eq .State "awaiting"}}<p>Not confirmed yet: it must call within 30 min of Allow.</p>{{end}}
+        <p>{{.Software}} {{.Version}} · key <span class="mono">{{.Fingerprint}}</span></p>
+        <p>Grants: {{if .Grants}}{{join .Grants}}{{else}}none{{end}}{{with .OnlyFrom}} · only from {{join .}}{{end}}</p>
+        {{if eq .State "dormant"}}{{if $.Lockdown}}<p>Resume on the server: <code>queue-goblin pairs resume {{.PairID}}</code></p>{{else}}{{template "pair-form" (pairForm $ . "/paired/resume" "Resume" false)}}{{end}}{{end}}
+        {{template "pair-form" (pairForm $ . "/paired/revoke" "Revoke" true)}}
+      </div></details></li>{{end}}
+  </ul>{{else}}{{template "empty" (emptyState "Nothing paired" "Pair Atlas or Orbit")}}{{end}}
+  {{with .Ended}}<details class="fold"><summary>Ended · {{len .}}</summary>
+  <ul class="list">{{range .}}
+    <li class="cell"><span class="cell-main"><span class="cell-title">{{.Name}}</span><span class="cell-sub">{{.Word}} · since {{when .Allowed}} · key <span class="mono">{{.ShortID}}</span></span></span></li>{{end}}
+  </ul></details>{{end}}
+</section>
+{{with .Activity}}<section class="section" aria-labelledby="s-activity">
+  <header class="section-head"><h2 id="s-activity">Activity</h2><span class="n">{{len .}}</span></header>
+  <details class="fold"><summary>Recent pairing records</summary>
+  <ul class="list">{{range .}}
+    <li class="cell"><span class="cell-main"><span class="cell-title">{{.What}}</span><span class="cell-sub">{{with .Facts}}{{.}} · {{end}}{{when .At}}</span></span></li>{{end}}
+  </ul></details>
+</section>{{end}}
+<section class="section" aria-labelledby="s-all">
+  <header class="section-head"><h2 id="s-all">Disconnect all</h2></header>
+  <details class="fold"><summary>Ends every pairing and replaces Queue Goblin's key</summary>
+    <p>Then remove Queue Goblin on each paired tool too.</p>
+    <form method="post" action="/paired/disconnect">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <label class="check"><input type="checkbox" name="confirm" value="1" required> End every pairing</label>
+      <label for="pw-all">Your Queue Goblin password</label>
+      <input id="pw-all" name="password" type="password" autocomplete="current-password" required maxlength="1024"{{if eq .Wrong "all"}} aria-invalid="true" aria-describedby="pw-all-err">
+      <p class="field-error" id="pw-all-err">Not the right password.</p>{{else}}>{{end}}
+      <div class="form-actions"><button type="submit" class="danger">Disconnect all</button></div>
+    </form>
+  </details>
+</section>
+{{end}}
+</div>
+{{end}}{{end}}
+{{/* One pairing alert: the other tool, then what happened and when. */}}
+{{define "pair-alert"}}<span class="cell-main"><span class="cell-title">{{.Who}}</span><span class="cell-sub">{{.Facts}} · {{when .At}}</span></span>{{end}}
+{{define "pair-form"}}<form method="post" action="{{.Action}}">
+  <input type="hidden" name="csrf" value="{{.P.CSRF}}">
+  <input type="hidden" name="pair" value="{{.Pair}}">
+  <label for="pw-{{.ID}}">Your Queue Goblin password</label>
+  <input id="pw-{{.ID}}" name="password" type="password" autocomplete="current-password" required maxlength="1024"{{if .Wrong}} aria-invalid="true" aria-describedby="pw-{{.ID}}-err">
+  <p class="field-error" id="pw-{{.ID}}-err">Not the right password.</p>{{else}}>{{end}}
+  <div class="form-actions"><button type="submit" class="{{if .Danger}}danger{{else}}ghost{{end}} small">{{.Label}}</button></div>
+</form>{{end}}
+{{define "pairing-off"}}<article class="card problem warn">
+  <header class="card-head"><h2>Pairing is off</h2>{{template "chip" "warn"}}</header>
+  <p class="cell-sub">{{.}}</p>
+  <details class="fold"><summary>Why</summary>
+    <p>Pairing seals its keys under the master key.</p>
+    <p>A key file in the data directory would sit in its backups.</p>
+    <p>docs/install.md says where to keep it.</p>
+  </details>
+</article>{{end}}

@@ -1,0 +1,113 @@
+{{/* The Allow screen (pairing spec 1, 2, 3.6, 3.7; s1-wiring). The code
+     appears only in the answer to the POST that opened the window. Each
+     request shows this tool's three words and asks for the other tool's
+     three: the words it checks are never on this page. Over plain HTTP and
+     under lockdown the forms that open a window or Allow are left out.
+     Deny is its own form in a fold, with its own password. */}}
+{{define "content"}}{{with .Data}}{{$d := .}}
+<div class="read pairing">
+<header class="pagehead"><div>
+  <p class="crumb"><a href="/paired">Paired tools</a></p>
+  <h1>Pair a tool</h1>
+  <p class="summary">{{if .Off}}<span class="chip unknown"><span class="i" aria-hidden="true"></span>Off</span>{{else if .Window}}<span class="chip info"><span class="i" aria-hidden="true"></span>Window open</span> <span class="facts">until {{clock .Window.Expires}}</span>{{else}}<span class="facts">No window open</span>{{end}}</p></div></header>
+{{if .Off}}
+<article class="card problem warn">
+  <header class="card-head"><h2>Pairing is off</h2>{{template "chip" "warn"}}</header>
+  <p class="cell-sub">{{.Off}}</p>
+  <details class="fold"><summary>Why</summary>
+    <p>Pairing seals its keys under the master key.</p>
+    <p>A key file in the data directory would sit in its backups.</p>
+    <p>docs/install.md says where to keep it.</p>
+  </details>
+</article>
+{{else}}
+{{with .Code.Value}}<section class="section" aria-labelledby="s-code">
+  <header class="section-head"><h2 id="s-code">Pairing code</h2></header>
+  <p class="pcode" aria-hidden="true">{{range groups .}}<span>{{.}}</span>{{end}}</p>
+  <p><label for="code" class="sr">Pairing code</label>
+  <input id="code" class="mono" type="text" value="{{.}}" readonly autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></p>
+  <p class="notice">Valid until {{clock $d.CodeUntil}}. Shown once: paste it into the other tool now.</p>
+</section>{{end}}
+{{if not .Secure}}<p class="notice secure">Pairing needs HTTPS. Use HTTPS, or the CLI: <code>queue-goblin pairs</code></p>
+{{else if $.Lockdown}}<p class="notice">Locked here. Use the CLI: <code>queue-goblin pairs</code></p>{{end}}
+{{with .Window}}<section class="section" aria-labelledby="s-window">
+  <header class="section-head"><h2 id="s-window">Window</h2></header>
+  <ul class="list">
+    <li class="cell"><span class="cell-main"><span class="cell-title">Code used {{.ProvenStarts}} of 4 times</span>{{with .OnlyFrom}}<span class="cell-sub">Only from {{.}}</span>{{end}}</span></li>
+    <li class="cell"><span class="cell-main"><span class="cell-title">Address</span><span class="cell-sub mono">{{authority .Authority}}</span></span></li>
+  </ul>
+  {{with .Refused}}<details class="fold"><summary>Refused · {{len .}}{{with $d.Window.RefusedMore}} and {{.}} more{{end}}</summary>
+    <ul class="list">{{range .}}
+      <li class="cell"><span class="cell-main"><span class="cell-title">{{.Addr}}</span><span class="cell-sub">{{.Reason}} · {{clock .At}}</span>
+        {{with .ViaProxy}}<span class="cell-sub">{{.}}</span>{{end}}
+        <span class="cell-sub mono">Host {{.Host}}{{with .ForwardedHost}} · X-Forwarded-Host {{.}}{{end}}{{with .ForwardedProto}} · X-Forwarded-Proto {{.}}{{end}}</span></span></li>{{end}}
+    </ul></details>{{end}}
+  {{template "pw-form" (pwFormOf $ "/pairing/close" "close" "" "Close window" "ghost")}}
+</section>
+{{else}}{{if and .Secure (not $.Lockdown)}}<section class="section" aria-labelledby="s-open">
+  <header class="section-head"><h2 id="s-open">Open a window</h2></header>
+  <form method="post" action="/pairing/open" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label for="address">The address the other tool will use</label>
+    {{if .Addresses}}<select id="address" name="address">{{range .Addresses}}<option value="{{.}}"{{if eq . $d.Address}} selected{{end}}>{{.}}</option>{{end}}</select>
+    {{else}}<input id="address" name="address" type="text" value="{{.Address}}" required maxlength="300" spellcheck="false" autocapitalize="off">{{end}}
+    <label for="only_from">Only accept from <span class="tag">Optional</span></label>
+    <p class="help" id="only-help">One IP address or CIDR range.</p>
+    <input id="only_from" name="only_from" type="text" maxlength="64" spellcheck="false" autocapitalize="off" aria-describedby="only-help">
+    {{template "pw-field" (pwFormOf $ "" "open" "" "" "")}}
+    <div class="form-actions"><button type="submit">Open window</button></div>
+  </form>
+  <p class="notice">Lasts 10 minutes. The code shows once.</p>
+</section>{{end}}{{end}}
+{{range .Waiting}}<section class="section" aria-labelledby="s-{{.ShortID}}">
+  <header class="section-head"><h2 id="s-{{.ShortID}}">{{.Name}}</h2><span class="tools"><span class="tag">Waiting</span></span></header>
+  <ul class="list">
+    <li class="cell"><span class="cell-main"><span class="cell-title">{{software .Software}} {{.Version}}</span><span class="cell-sub">From {{.Source}}</span></span></li>
+    <li class="cell"><span class="cell-main"><span class="cell-title">Key</span><span class="cell-sub mono">{{.Fingerprint}}</span></span></li>
+    {{if not $d.Window}}<li class="cell"><span class="cell-main"><span class="cell-title">Code used {{.ProvenStarts}} of 4 times</span><span class="cell-sub">Until {{clock .Expires}}</span></span></li>
+    {{else if ne (clock .Expires) (clock $d.Window.Expires)}}<li class="cell"><span class="cell-main"><span class="cell-title">Waits until {{clock .Expires}}</span></span></li>{{end}}
+    {{if $d.Secure}}<li class="cell"><span class="cell-main"><span class="cell-title">Queue Goblin shows</span><span class="cell-sub words">{{index .Words 0}} · {{index .Words 1}} · {{index .Words 2}}</span></span></li>{{end}}
+    <li><details class="cell-fold"><summary class="cell"><span class="i lead i-lock" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Never shared</span><span class="cell-sub">{{len $d.Never}} kinds of data</span></span></summary>
+      <div class="fold-body"><ul>{{range $d.Never}}<li>{{.}}</li>{{end}}</ul></div></details></li>
+  </ul>
+  {{if not .RevokedBefore.IsZero}}<p class="notice secure">This key was revoked here {{when .RevokedBefore}}. If it was stolen, use Disconnect all on that tool first.</p>{{end}}
+  {{if and $d.Secure (not $.Lockdown)}}
+  <form method="post" action="/pairing/allow" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{.ID}}">{{range .Bundles}}
+    <input type="hidden" name="shown" value="{{.Name}}">{{end}}
+    <label for="words-{{.ShortID}}">Type the three words {{.Name}} shows</label>
+    <input id="words-{{.ShortID}}" name="words" type="text" required maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"{{if and (eq $d.Wrong .ID) (eq $d.WrongWhat "words")}} aria-invalid="true" aria-describedby="words-{{.ShortID}}-err">
+    <p class="field-error" id="words-{{.ShortID}}-err">Not the words it shows.</p>{{else}}>{{end}}
+    {{if .Bundles}}<fieldset><legend>Share</legend>{{range .Bundles}}
+      <label class="check"><input type="checkbox" name="bundle" value="{{.Name}}"{{if .Offered}} checked{{else}} disabled{{end}}> {{.Name}}{{if not .Offered}} <span class="muted small">not offered by this version</span>{{end}}</label>{{end}}
+    </fieldset>{{end}}
+    {{if .Conflicts}}<fieldset><legend>Already paired as {{(index .Conflicts 0).Name}}</legend>
+      <label class="check"><input type="radio" name="choice" value="replace" required{{if .ReplaceDefault}} checked{{end}}> Replace the existing pairing</label>
+      <label class="check"><input type="radio" name="choice" value="second" required> Add as a second instance</label>
+    </fieldset>{{end}}
+    <label class="check"><input type="checkbox" name="only" value="1"> Only accept this pairing from</label>
+    <input name="only_from" type="text" value="{{.OnlyFrom}}" maxlength="64" aria-label="Only accept this pairing from" spellcheck="false" autocapitalize="off">
+    {{template "pw-field" (pwFormOf $ "" .ID "" "" "")}}
+    <div class="form-actions"><button type="submit">Allow</button></div>
+  </form>{{else}}
+  <p class="notice">Allow on the server: <code>queue-goblin pairs approve {{.ShortID}}</code></p>{{end}}
+  {{$deny := printf "deny:%s" .ID}}<details class="fold deny"{{if and (eq $d.Wrong $deny) (eq $d.WrongWhat "password")}} open{{end}}><summary>Deny</summary>
+    {{template "pw-form" (pwFormOf $ "/pairing/deny" $deny .ID "Deny" "ghost")}}</details>
+</section>{{end}}
+{{with .Done}}<details class="fold"><summary>Ended requests · {{len .}}</summary>
+  <ul class="list">{{range .}}
+    <li class="cell"><span class="cell-main"><span class="cell-title">{{.Name}}</span><span class="cell-sub">{{.Outcome}}{{with .Reason}}: {{.}}{{end}} · key <span class="mono">{{.ShortID}}</span></span></span></li>{{end}}
+  </ul></details>{{end}}
+{{end}}
+</div>
+{{end}}{{end}}
+{{define "pw-field"}}<label for="pw-{{.Anchor}}">Your Queue Goblin password</label>
+    <input id="pw-{{.Anchor}}" name="password" type="password" autocomplete="current-password" required maxlength="1024"{{if .Wrong}} aria-invalid="true" aria-describedby="pw-{{.Anchor}}-err">
+    <p class="field-error" id="pw-{{.Anchor}}-err">Not the right password.</p>{{else}}>{{end}}{{end}}
+{{define "pw-form"}}<form method="post" action="{{.Action}}">
+    <input type="hidden" name="csrf" value="{{.P.CSRF}}">{{with .ID}}
+    <input type="hidden" name="id" value="{{.}}">{{end}}
+    {{template "pw-field" .}}
+    <div class="form-actions"><button type="submit" class="{{.Class}} small">{{.Label}}</button></div>
+  </form>{{end}}

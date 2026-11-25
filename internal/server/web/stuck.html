@@ -1,0 +1,47 @@
+{{define "content"}}{{$fix := fixit .}}{{$v := stuckView $fix}}
+<header class="pagehead">
+  <div><h1 class="sr">Stuck downloads</h1>{{if or $v.Chips $v.Facts}}
+    <p class="summary">{{range $v.Chips}}<span class="chip {{.Class}}"><span class="i" aria-hidden="true"></span>{{.Text}}</span> {{end}}{{with $v.Facts}}<span>{{.}}</span>{{end}}</p>{{end}}</div>
+  {{template "refresh" .}}
+</header>
+{{if $fix.On}}
+{{with $fix.Blocked}}<p class="notice fixit">{{.}}</p>{{end}}
+{{with $fix.StuckImports}}<section class="section" aria-labelledby="s-recheck">
+  <header class="section-head"><h2 id="s-recheck">Re-check imports</h2></header>
+  <form method="post" action="/actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="step" value="preview"><input type="hidden" name="do" value="import"><input type="hidden" name="what" value="imports"><input type="hidden" name="from" value="/stuck">
+    <p class="notice">Apps retry. Re-checking does not fix the cause.</p>
+    {{range .}}{{if .FailedPath}}<p>{{.Label}}: failed folder handoff. <a href="/downloads">Fix paths</a></p>{{end}}
+    {{if .Offered}}<button type="submit" name="app" value="{{.App}}">Re-check {{.Label}} imports…</button>{{else}}<p class="cell-sub">{{.Label}}: {{clean .Message}}</p>{{end}}
+    {{end}}</form>
+</section>{{end}}
+{{end}}
+{{with .Snapshot}}
+{{if not .Stuck.Total}}<section class="section" aria-label="Stuck downloads">{{if .Stuck.Errors}}
+  <p class="notice">Nothing is stuck in the queues that could be read, but not every queue could be read.</p>{{else}}
+  {{template "empty" (emptyState "Nothing stuck" "Every queued download is moving or importing")}}{{end}}
+</section>{{end}}
+{{range $i, $g := $v.Groups}}<section class="section" aria-labelledby="s-c{{$i}}">
+  <header class="section-head"><h2 id="s-c{{$i}}">{{.Title}}</h2>{{template "chip" .Class}}<span class="n">{{len .Items}}</span></header>
+  <ul class="list">{{range .Items}}
+    <li><details class="cell-fold"><summary class="cell {{.Class}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Facts}}</span></span>{{if or .Chip .Mismatch}}<span class="cell-end">{{if .Mismatch}}<span class="tag">Wrong release?</span>{{end}}{{with .Chip}} {{template "chip" .}}{{end}}</span>{{end}}</summary>{{/**/ -}}
+      <div class="fold-body"><p class="mono">{{.Release}}</p>{{with .Indexer}}<p>From {{.}}</p>{{end}}{{with .Mismatch}}<p><strong>Possible wrong release:</strong> {{.}}</p>{{end}}
+        {{- with .RemoveNote}}<p class="notice">{{.}}</p>{{end}}
+        {{- if .RemoveID}}<details class="fold"><summary>Remove and blocklist…</summary>
+          <form method="post" action="/actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="step" value="preview"><input type="hidden" name="do" value="queue"><input type="hidden" name="what" value="queue"><input type="hidden" name="app" value="{{.RemoveApp}}"><input type="hidden" name="item" value="{{.RemoveID}}"><input type="hidden" name="from" value="/stuck">
+            <button type="submit">Review removal</button>
+          </form>
+        </details>{{end -}}
+      </div></details></li>{{end}}
+  </ul>
+  {{if or .Hint .Patterns}}<details class="fold"><summary>How to fix</summary>{{with .Hint}}<p>{{.}}</p>{{end}}{{range .Patterns}}<p>{{.}}</p>{{end}}</details>{{end}}
+</section>
+{{end}}
+{{with $v.Errors}}<section class="section" aria-labelledby="s-unread">
+  <header class="section-head"><h2 id="s-unread">Could not read</h2>{{template "chip" "unknown"}}<span class="n">{{len .}}</span></header>
+  <ul class="list">{{range .}}
+    <li><a class="cell unknown" href="/links"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Sub}}</span></span></a></li>{{end}}
+  </ul>
+</section>{{end}}
+{{else}}<section class="section" aria-label="Stuck downloads"><p class="empty"><span class="i i-clock" aria-hidden="true"></span><strong>First check running</strong> <span class="cell-sub">This page fills in when it ends</span></p></section>
+{{end}}
+{{end}}

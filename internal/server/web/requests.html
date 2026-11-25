@@ -1,0 +1,43 @@
+{{define "content"}}{{$fix := fixit .}}{{$v := requestsView .Snapshot}}
+<header class="pagehead">
+  <div><h1 class="sr">Requests</h1>{{if or $v.Chips $v.Facts}}
+    <p class="summary">{{range $v.Chips}}<span class="chip {{.Class}}"><span class="i" aria-hidden="true"></span>{{.Text}}</span> {{end}}{{with $v.Facts}}<span>{{.}}</span>{{end}}</p>{{end}}</div>
+  {{template "refresh" .}}
+</header>
+{{with .Snapshot}}{{with .Requests}}{{if .Seerr}}
+{{with .Findings}}<section class="section ends" aria-labelledby="s-look">
+  <header class="section-head"><h2 id="s-look">Needs a look</h2><span class="n">{{len .}}</span></header>
+  <ul class="list">{{range .}}
+    <li class="cell {{pill .Status}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-sub">{{clean .Summary}}</span></span>{{if ne (pill .Status) "ok"}}<span class="cell-end">{{template "chip" (pill .Status)}}</span>{{end}}</li>{{end}}
+  </ul>
+</section>{{end}}
+{{if .Up}}<section class="section ends" aria-labelledby="s-new">
+  <header class="section-head"><h2 id="s-new">Newest requests</h2>{{with .Journeys}}<span class="n">{{len .}}</span>{{end}}</header>
+  <div class="stats">
+    <div class="stat"><span class="num">{{num .Counts.Pending}}</span><span class="label">waiting for approval</span></div>
+    <div class="stat"><span class="num">{{num .Counts.Processing}}</span><span class="label">on their way</span></div>
+    <div class="stat"><span class="num">{{num .Counts.Available}}</span><span class="label">available</span></div>
+    {{if .Counts.Failed}}<div class="stat fail"><span class="num">{{num .Counts.Failed}}</span><span class="label"><span class="i" aria-hidden="true"></span>could not be sent</span></div>{{else if .Counts.FailedUnknown}}<div class="stat unknown"><span class="num">?</span><span class="label"><span class="i" aria-hidden="true"></span>could not be sent: unknown</span></div>{{end}}
+  </div>
+  {{with $v.Rows}}<ul class="list">{{range .}}{{$retry := $fix.RequestRetry .J}}
+    <li>{{$fold := or .J.Note .Search $retry.Message $retry.Offered}}{{if $fold}}<details class="cell-fold"><summary class="cell {{.Class}}">{{else}}<div class="cell {{.Class}}">{{end}}{{/**/ -}}
+      <span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Sub}}</span></span><span class="cell-end"><span class="chip {{.Chip}}"><span class="i" aria-hidden="true"></span>{{with .Word}}<span class="sr">{{.}}: </span>{{end}}{{.J.Stage}}</span></span>{{/**/ -}}
+      {{if $fold}}</summary><div class="fold-body">{{with .J.Note}}<p>{{clean .}}</p>{{end}}{{with .Search}}<p>{{.}}</p>{{end}}{{with $retry.Message}}<p>{{clean .}}</p>{{end}}{{if $retry.Offered}}
+        <form method="post" action="/actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="step" value="preview"><input type="hidden" name="do" value="requests"><input type="hidden" name="app" value="seerr"><input type="hidden" name="what" value="request"><input type="hidden" name="item" value="{{.J.ID}}"><input type="hidden" name="from" value="/requests">
+          <button type="submit" class="ghost small">Review retry</button></form>{{end}}</div></details>{{else}}</div>{{end}}</li>{{end}}
+  </ul>{{else}}{{template "empty" (emptyState "No requests yet" "")}}{{end}}
+  {{with .UnlistedFailed}}<p class="cell-sub">{{num .}} older failed {{if eq . 1}}request is{{else}}requests are{{end}} outside Queue Goblin’s retry list. Retry {{if eq . 1}}it{{else}}them{{end}} in Seerr.</p>{{end}}
+  {{with .Version}}<p class="cell-sub">Totals from Seerr {{.}}</p>{{end}}
+</section>{{else}}<section class="section" aria-label="Requests"><ul class="list"><li><a class="cell unknown" href="/links"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Seerr not reached</span><span class="cell-sub">See Links</span></span><span class="cell-end">{{template "chip" "unknown"}}</span></a></li></ul></section>{{end}}
+{{with $v.Errors}}<section class="section" aria-labelledby="s-unread">
+  <header class="section-head"><h2 id="s-unread">Could not read</h2>{{template "chip" "unknown"}}<span class="n">{{len .}}</span></header>
+  <ul class="list">{{range .}}
+    <li><a class="cell unknown" href="/links"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Sub}}</span></span></a></li>{{end}}
+  </ul>
+</section>{{end}}
+{{else}}{{template "req-none"}}{{end}}{{else}}{{template "req-none"}}{{end}}{{else}}
+<section class="section" aria-label="Requests"><p class="empty"><span class="i i-clock" aria-hidden="true"></span><strong>First check running</strong> <span class="cell-sub">This page fills in when it ends</span></p></section>
+{{end}}
+{{end}}
+
+{{define "req-none"}}<section class="section" aria-label="Requests"><ul class="list"><li><a class="cell" href="{{if settingsOn}}/settings{{else}}/apps#add{{end}}"><span class="i lead i-gear" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Seerr is not set up in Queue Goblin</span><span class="cell-sub">{{if settingsOn}}Add it in Settings{{else}}Set QUEUE_GOBLIN_SEERR_URL and a key file{{end}} to follow requests</span></span></a></li></ul></section>{{end}}

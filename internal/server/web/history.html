@@ -1,0 +1,28 @@
+{{define "content"}}{{with .Data}}
+<header class="pagehead">
+  <div><h1 class="sr">History</h1>
+    <p class="summary"><span class="facts">{{.Since}}{{if .Cells}} · {{.Cells}} {{word .Cells "entry" "entries"}}{{end}}</span></p></div>
+  {{template "refresh" $}}
+</header>
+<nav class="hist-show" aria-label="Show">{{range .Filters}}<a class="btn {{if not .On}}ghost {{end}}small" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+{{if .Days}}<h2 class="sr">{{.Since}}</h2>
+{{range .Days}}{{template "hist-day" .}}{{end}}{{else}}
+<section class="section">{{if .Empty}}{{template "empty" (emptyState "Nothing has changed yet" "Problems and changes show here from the next check")}}{{else}}{{template "empty" (emptyState (histNone .Show (ne .Newer "")) "")}}{{end}}</section>
+{{end}}
+{{if or .Older .Newer}}<p class="form-actions">{{with .Newer}}<a class="btn ghost" href="{{.}}">Newest</a>{{end}}{{if .Older}}<a class="btn ghost" href="{{.OlderHref}}">Older</a>{{end}}</p>{{end}}
+{{end}}{{end}}
+
+{{/* One day's section. */}}
+{{define "hist-day"}}
+<section class="section hist tl">
+  <header class="section-head"><h3>{{.Label}}</h3> <span class="n">{{len .Cells}}</span></header>
+  <ul class="list">{{range .Cells}}{{template "hist-cell" .}}{{end}}</ul>
+</section>
+{{end}}
+{{/* One cell: an event, a burst or a flip. A burst, or an event whose
+     text is cut, folds what it holds; a summary holds no link (C5), so a
+     folded cell's link is in its fold. */}}
+{{define "hist-cell"}}{{if or .Items .Long}}<li><details class="cell-fold"><summary class="cell {{.Status}}">{{template "hist-main" .}}</summary><div class="fold-body">{{with .Long}}<p>{{.}}</p>{{end}}{{if .Items}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}{{with .More}}<li>and {{.}} more</li>{{end}}</ul>{{end}}{{with .Href}}<p><a class="btn ghost small" href="{{.}}">{{histPlace .}}</a></p>{{end}}</div></details></li>
+{{else}}<li class="cell {{.Status}}">{{template "hist-main" .}}</li>
+{{end}}{{end}}
+{{define "hist-main"}}<span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{if and .Href (not .Items) (not .Long)}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</span> <span class="cell-sub">{{if .Path}}{{.Path}}{{else}}{{.Clock}}{{if .Initial}} · First look{{end}}{{end}}</span></span> <span class="cell-end">{{if .Change}}<span class="tag">{{.Word}}</span>{{else if eq .Status "ok"}}{{template "state" "recovered"}}{{else}}{{template "chip" .Status}}{{end}}</span>{{end}}

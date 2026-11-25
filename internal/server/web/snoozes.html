@@ -1,0 +1,28 @@
+{{define "content"}}
+<header class="pagehead"><div><h1>Snoozes</h1><p class="summary">Hide a known problem from Needs you and badges, and pause its change alerts.</p><p class="summary">A worse status ends the snooze. Weekly reports can still include snoozed problems from History.</p></div></header>
+{{$d := .Data}}
+{{if not $d.Damaged}}
+<section class="section" aria-labelledby="s-active">
+  <header class="section-head"><h2 id="s-active">Active snoozes</h2><span class="n">{{len $d.Rows}}</span></header>
+  {{if $d.Rows}}<ul class="list">{{range $d.Rows}}
+    <li class="cell">
+      <div class="cell-main"><span class="cell-title">{{.Detail}}</span><span class="cell-sub">Ends <time datetime="{{.Until.Format "2006-01-02T15:04:05Z07:00"}}">{{.Until.Format "2 Jan 2006 at 15:04 MST"}}</time>{{if .Reason}} · {{.Reason}}{{end}}</span></div>
+      <form class="tools" method="post" action="/snooze/end"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="key" value="{{.Problem}}"><button class="btn ghost small">Unsnooze</button></form>
+    </li>
+  {{end}}</ul>{{else}}<p class="empty">No active snoozes.</p>{{end}}
+</section>
+{{if $d.Options}}
+<section class="section" aria-labelledby="s-add">
+  <header class="section-head"><h2 id="s-add">Snooze a problem</h2></header>
+  <form class="form" method="post" action="/snooze">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Problem <select name="key" required><option value="">Choose a problem</option>{{range $d.Options}}<option value="{{.Problem}}"{{if .Selected}} selected{{end}}>{{.Detail}}</option>{{end}}</select></label>
+    <label>Duration <select name="mode"><option value="day">1 day</option><option value="week">7 days</option><option value="change">Until it changes (up to 30 days)</option></select></label>
+    <label>Reason (optional) <input name="reason" type="text" aria-describedby="reason-limit"></label>
+    <p class="help" id="reason-limit">Up to 120 characters. Shown only on this page.</p>
+    <button class="btn">Snooze</button>
+  </form>
+</section>
+{{end}}
+{{end}}
+{{end}}

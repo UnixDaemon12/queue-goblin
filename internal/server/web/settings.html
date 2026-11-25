@@ -1,0 +1,94 @@
+{{define "content"}}
+{{/* Settings (roadmap 2.13, view_settings.go), in the reading column as
+     Account is: the apps set up, a link cell each in its section; the
+     ones not set up, by name, under Add an app; Alerts with the weekly
+     digest's note; Show in Orbit, how to add Queue Goblin there folded (the
+     source settings, the line on alerts, the JSON). A lock marks
+     an app set in the environment, and one note says where those are
+     changed (B11). */}}
+{{with .Data}}{{$v := .View}}
+<div class="read">
+<header class="pagehead">
+  <div>
+    <h1 class="sr">Settings</h1>
+    <p class="summary">{{if fixitOn}}Connect your apps. Queue Goblin reads them, changes them only through fix-it buttons you confirm, and keeps their keys encrypted.{{else}}Connect your apps. Queue Goblin only reads them, and keeps their keys encrypted.{{end}}</p>
+    {{if or $v.EnvApps $v.EnvAlerts}}<p class="notice env">{{with $v.EnvApps}}{{.}} {{if $v.EnvAlerts}}{{word . "app" "apps"}} and Alerts come{{else}}{{word . "app comes" "apps come"}}{{end}}{{else}}Alerts come{{end}} from the environment. Change {{if and (eq $v.EnvApps 1) (not $v.EnvAlerts)}}it{{else}}them{{end}} there.</p>{{end}}
+  </div>
+</header>
+{{if .Lockdown}}<p class="banner warn">Settings are locked on this install (QUEUE_GOBLIN_UI_LOCKDOWN). Change them in the environment.</p>
+{{else if not .Writable}}<p class="banner warn">{{.Problem}}</p>{{end}}
+{{range $v.Sections}}
+<section class="section" aria-labelledby="s-{{.ID}}">
+  <header class="section-head"><h2 id="s-{{.ID}}">{{.Name}}</h2> <span class="n">{{len .Cells}}</span></header>
+  <ul class="list set">{{range .Cells}}<li>{{template "setcell" .}}</li>
+  {{end}}</ul>
+</section>
+{{end}}
+{{with $v.Add}}
+<section class="section" aria-labelledby="s-add">
+  <header class="section-head"><h2 id="s-add">Add an app</h2></header>
+  {{if $v.Connected}}<ul class="list"><li><details class="cell-fold"><summary class="cell"><span class="cell-main"><span class="cell-title">Not set up <span class="n">{{len .}}</span></span></span></summary>
+  <ul class="list">{{range .}}<li>{{template "addcell" .}}</li>
+  {{end}}</ul></details></li></ul>
+  {{else}}<ul class="list">{{range .}}<li>{{template "addcell" .}}</li>
+  {{end}}</ul>{{end}}
+</section>
+{{end}}
+<section class="section" aria-labelledby="s-support">
+  <header class="section-head"><h2 id="s-support">Support</h2></header>
+  <p><a href="/settings/support-preview">Preview a support summary</a>. Nothing is sent.</p>
+</section>
+<section class="section" aria-labelledby="s-alerts">
+  <header class="section-head"><h2 id="s-alerts">Alerts</h2></header>
+  <ul class="list set"><li>{{template "setcell" $v.Alerts}}</li></ul>
+  {{$noDest := .NoDest}}{{with .Digest}}<p class="{{if $noDest}}banner warn{{else}}muted small{{end}}">{{.}}</p>{{end}}
+</section>
+{{with .Orbit}}
+<section class="section" id="orbit" aria-labelledby="s-orbit">
+  <header class="section-head"><h2 id="s-orbit">Show in Orbit</h2></header>
+  {{if .PlainHTTP}}<p class="banner warn">Plain HTTP: the token would cross the network unencrypted. Use HTTPS.</p>{{end}}
+  {{if .Loopback}}<p class="banner warn">Orbit refuses loopback: use the LAN address or a shared container network, not ORBIT_ALLOW_LOOPBACK.</p>{{end}}
+  <details class="fold" id="orbit-how"><summary>Add Queue Goblin to Orbit</summary>
+  <p>Prometheus exporter</p>
+  <dl class="facts">
+    <dt><code>apiUrl</code></dt>
+    <dd>{{if .APIURL}}<code>{{.APIURL}}</code>{{else}}the Queue Goblin HTTPS address{{end}}{{if not .FromPublic}} <span class="muted">(in use now; QUEUE_GOBLIN_PUBLIC_URL sets it)</span>{{end}}</dd>
+    <dt><code>metricPath</code></dt>
+    <dd><code>/metrics</code></dd>
+    <dt><code>apiKey</code></dt>
+    <dd>Queue Goblin's read token: {{if .TokenSet}}Set{{else}}Not set: set QUEUE_GOBLIN_READ_TOKEN_FILE{{end}}</dd>
+  </dl>
+  <p class="notice">{{if .Alerts}}Queue Goblin sends alerts now: add no alert rules in Orbit.{{else}}Queue Goblin sends no alerts now. Orbit can alert instead.{{end}}</p>
+  <p class="cell-sub"><code>metrics</code> in Advanced settings:</p>
+  <pre class="code">{{.Mappings}}</pre>
+  </details>
+  {{if .LabelsFull}}<p class="cell-sub">Labels are full (QUEUE_GOBLIN_METRICS_LABELS=full), so /metrics shows names, not IDs.</p>
+  {{else if .LabelIDs}}
+  <details class="fold" id="label-ids">
+    <summary>What the IDs in /metrics stand for · {{len .LabelIDs}}</summary>
+    <p>/metrics shows names that could identify your media or network as these IDs.</p>
+    <p>An ID stays the same while metrics-labels.key does.</p>
+    <p>Only you see this list: the read token and the API never get it.</p>
+    <div class="scroll"><table class="data" role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">ID</th><th role="columnheader">Label</th><th role="columnheader">Stands for</th></tr></thead>
+      <tbody role="rowgroup">
+      {{range .LabelIDs}}<tr role="row"><td><code>{{.ID}}</code></td><td><code>{{.Label}}</code></td><td>{{.Value}}</td></tr>
+      {{end}}</tbody>
+    </table></div>
+  </details>
+  {{else if .Looked}}<p class="cell-sub">/metrics shows no IDs: no label names your media or network.</p>
+  {{else}}<p class="cell-sub">The IDs in /metrics are listed after the first look.</p>{{end}}
+</section>
+{{end}}
+</div>
+{{end}}
+{{end}}
+
+{{/* One app's cell: its status shape when its section mixes states, name
+     and facts, the lock when it is set in the environment, the chip when it
+     is not calm, and the chevron, which on a phone wraps with the chip
+     under a long name. */}}
+{{define "setcell"}}<a class="cell{{with .Status}} {{pill .}}{{end}}" href="/settings/app?id={{.ID}}">{{if and .Status .Lead}}<span class="i lead" aria-hidden="true"></span>{{end}}<span class="cell-main"><span class="cell-title">{{.Name}}</span> <span class="cell-sub">{{clean .Facts}}</span></span><span class="cell-end">{{if .Env}}<span class="i i-lock muted" aria-hidden="true"></span><span class="sr">From the environment</span>{{end}}{{if .Chip}}{{template "chip" .Status}}{{end}}<span class="i i-chevron-right muted" aria-hidden="true"></span></span></a>{{end}}
+{{/* An app not set up: its name (the list keeps the catalog's order, so
+     each section's apps stay together). */}}
+{{define "addcell"}}<a class="cell" href="/settings/app?id={{.ID}}"><span class="cell-main"><span class="cell-title">{{.Name}}</span></span></a>{{end}}

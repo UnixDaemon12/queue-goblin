@@ -1,0 +1,67 @@
+{{define "content"}}{{with downloadsView .}}{{$v := .}}
+<header class="pagehead">
+  <div><h1 class="sr">Downloads</h1>{{if or .Chips .Facts}}
+    <p class="summary">{{range .Chips}}<span class="chip {{.Class}}"><span class="i" aria-hidden="true"></span>{{.Text}}</span> {{end}}{{with .Facts}}<span class="facts">{{.}}</span>{{end}}</p>{{end}}</div>
+  {{template "refresh" $}}
+</header>
+{{if not .Ready}}
+<section class="section" aria-label="Downloads"><p class="empty"><span class="i i-clock" aria-hidden="true"></span><strong>First check running</strong> <span class="cell-sub">This page fills in when it ends</span></p></section>
+{{else}}
+{{/* "Check all again" (actions spec 3.4, D12): one per page, in the title
+     bar of the first section that holds a failing row. Each list is worst
+     first, so its first row tells (range … break reads only that one). */ -}}
+{{$flight := false}}{{with .Stuck}}{{$flight = eq .Class "fail"}}{{end}}{{range .Cells}}{{if eq .Class "fail"}}{{$flight = true}}{{end}}{{break}}{{end}}
+<section class="section" aria-labelledby="s-flight">
+  <header class="section-head"><h2 id="s-flight">In progress</h2>{{with .Total}}<span class="n">{{.}}</span>{{end}}{{if $flight}} {{template "recheck" $.CSRF}}{{end}}</header>
+  {{if not .Set}}{{/* first run, as on Library, Links, Config and Indexers: one cell to where apps are added (Settings, else Apps' "Add apps") */}}
+  <ul class="list"><li><a class="cell" href="{{if settingsOn}}/settings{{else}}/apps#add{{end}}"><span class="i lead i-gear" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Add Sonarr or Radarr</span> <span class="cell-sub">Their downloads show here</span></span></a></li></ul>
+  {{else if or .Stuck .Cells .Unread}}
+  <ul class="list">{{with .Stuck}}
+    <li><a class="cell dl named {{.Class}}" href="/stuck"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Causes}}</span></span><span class="cell-end">{{template "chip" .Class}}</span></a></li>{{end}}{{range .Unread}}
+    <li><a class="cell dl named unknown" href="/links"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.}}’s queue</span><span class="cell-sub">Not read · see Links</span></span><span class="cell-end">{{template "chip" "unknown"}}</span></a></li>{{end}}{{range .Cells}}
+    <li><details class="cell-fold"><summary class="cell dl {{.Class}} s-{{.State.Key}}"><span class="i lead" aria-hidden="true"></span>{{/**/ -}}
+      <span class="cell-main"><span class="cell-title">{{.Title}}</span>{{if ge .Meter 0}}<span class="cell-meter"><progress max="100" value="{{.Meter}}" aria-hidden="true"></progress><span class="cell-sub">{{.Facts}}</span></span>{{else}}<span class="cell-sub">{{.Facts}}</span>{{end}}</span> <span class="cell-end"><span class="tag">{{.App}}</span> <span class="chip {{.State.Class}} s-{{.State.Key}}"><span class="i" aria-hidden="true"></span>{{.State.Label}}</span></span></summary>{{/**/ -}}
+      <div class="fold-body">{{with .Release}}<p class="mono">{{.}}</p>{{end}}{{with .Detail}}<p>{{.}}</p>{{end}}{{with .Hint}}<p>{{.}}</p>{{end}}{{if or .Fix .Trace}}<p>{{if .Fix}}<a class="btn ghost small" href="/stuck">How to fix</a>{{end}}{{if and .Fix .Trace}} {{end}}{{with .Trace}}<a class="btn ghost small" href="/trace?q={{.}}">Trace</a>{{end}}</p>{{end}}</div></details></li>{{end}}{{if .More}}{{if and .Linked (not .All)}}
+    <li><a class="cell" href="/downloads?all=1"><span class="cell-main"><span class="cell-title">Show all</span></span><span class="cell-end"><span class="n">{{.Total}}</span></span></a></li>{{else}}
+    <li class="cell"><span class="cell-main"><span class="cell-sub">{{.More}} more not shown</span></span></li>{{end}}{{end}}{{if .All}}
+    <li><a class="cell" href="/downloads"><span class="cell-main"><span class="cell-title">Show fewer</span></span></a></li>{{end}}
+  </ul>
+  {{else if not .Done}}{{template "empty" (emptyState "Nothing downloading" "Queues empty")}}{{end}}
+  {{with .Done}}<details class="fold"><summary>Imported · {{len .}}</summary><ul class="list dl-more">{{range .}}
+    <li class="cell dl ok s-done"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Facts}}</span></span><span class="cell-end"><span class="tag">{{.App}}</span></span></li>{{end}}
+  </ul></details>{{end}}
+</section>
+{{if .Downloads}}{{$clients := false}}{{if $flight}}{{else}}{{range .Clients}}{{$clients = eq .Class "fail"}}{{break}}{{end}}{{end}}
+<section class="section" aria-labelledby="s-clients">
+  <header class="section-head"><h2 id="s-clients">Clients</h2>{{with len .Clients}}<span class="n">{{.}}</span>{{end}}{{if $clients}} {{template "recheck" $.CSRF}}{{end}}</header>
+  <ul class="list">{{range .Clients}}
+    <li>{{if or .Version .Summary}}<details class="cell-fold"><summary class="cell dl named {{.Class}}">{{template "dl-client" .}}</summary>
+      <div class="fold-body">{{with .Summary}}<p>{{.}}</p>{{end}}{{with .Version}}<p>Version {{.}}</p>{{end}}</div></details>{{else}}<div class="cell dl named {{.Class}}">{{template "dl-client" .}}</div>{{end}}</li>{{else}}
+    <li><a class="cell" href="/settings"><span class="i lead i-download" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Add a download client</span><span class="cell-sub">For speed, space and hardlink checks</span></span></a></li>{{end}}
+  </ul>
+</section>
+
+<section class="section" aria-labelledby="s-folders">
+  <header class="section-head"><h2 id="s-folders">Folders</h2>{{with len .Problems}}<span class="n">{{.}}</span>{{end}}{{if $flight}}{{else if $clients}}{{else}}{{range .Problems}}{{if eq .Class "fail"}} {{template "recheck" $.CSRF}}{{end}}{{break}}{{end}}{{end}}</header>
+  {{if .NoRows}}<ul class="list"><li class="cell"><span class="cell-main"><span class="cell-title">No download clients</span><span class="cell-sub">Sonarr and Radarr list none</span></span></li></ul>
+  {{else if .Problems}}<ul class="list">{{range .Problems}}
+    <li>{{template "dl-folder" .}}</li>{{end}}
+  </ul>
+  {{else}}{{template "empty" (emptyState "Every hand-off works" (printf "%d checked" .Checked))}}{{end}}
+  {{with .Notes}}<details class="fold"><summary>Notes · {{len .}}</summary><ul class="list dl-more">{{range .}}
+    <li>{{template "dl-folder" .}}</li>{{end}}
+  </ul></details>{{end}}
+  {{with .Fine}}<details class="fold"><summary>Fine · {{len .}}</summary><ul class="list dl-more">{{range .}}
+    <li class="cell dl ok"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Facts}}</span></span>{{if gt .N 1}}<span class="cell-end"><span class="tag">× {{.N}}</span></span>{{end}}</li>{{end}}
+  </ul></details>{{end}}
+  {{with .Unchecked}}<details class="fold"><summary>Not checked · {{len .}}</summary><ul class="list dl-more">{{range .}}
+    <li class="cell dl unknown"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Summary}}</span></span>{{if gt .N 1}}<span class="cell-end"><span class="tag">× {{.N}}</span></span>{{end}}</li>{{end}}
+  </ul></details>{{end}}
+  {{with .Errors}}<details class="fold"><summary>Could not read · {{len .}}</summary>{{range .}}<p class="mono">{{.}}</p>{{end}}</details>{{end}}
+</section>
+{{end}}{{end}}
+{{end}}{{end}}
+{{define "dl-folder"}}<details class="cell-fold"><summary class="cell dl named {{.Class}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Facts}}</span></span><span class="cell-end">{{if gt .N 1}}<span class="tag">× {{.N}}</span> {{end}}{{template "chip" .Class}}</span></summary>{{/**/ -}}
+<div class="fold-body"><p>{{.Summary}}</p>{{with .Fix}}<p><strong>How to fix:</strong> {{.}}</p>{{end}}</div></details>{{end}}
+{{define "dl-client"}}<span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Name}}</span><span class="cell-sub">{{.Facts}}</span></span>{{if or .Standby .Chip}}<span class="cell-end">{{if .Standby}}<span class="tag">Standby</span>{{end}}{{if .Chip}} {{template "chip" .Class}}{{end}}</span>{{end}}{{end}}
+{{define "recheck"}}<form class="tools refresh" method="post" action="/refresh"><input type="hidden" name="csrf" value="{{.}}"><input type="hidden" name="back" value="/downloads"><button class="btn ghost small">Check all again</button></form>{{end}}

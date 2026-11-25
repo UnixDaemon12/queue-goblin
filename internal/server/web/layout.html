@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}} · Queue Goblin</title>
+<link rel="stylesheet" href="{{asset "style.css"}}">
+<link rel="icon" href="{{asset "icon.svg"}}" type="image/svg+xml">
+{{- block "head" .}}{{end -}}
+</head>
+<body>
+{{- if .CSRF}}{{shell .}}{{end -}}
+{{- if .Demo}}<p class="demo" role="note"><strong>Demo:</strong> invented data. Nothing here is real, and changes are off.</p>{{end -}}
+<main id="main" class="{{if not .CSRF}}narrow{{end}}">
+{{- if .Flash}}<p class="banner ok" role="status">{{.Flash}}</p>{{end -}}
+{{- if .FlashWarn}}<p class="banner warn" role="status">{{.FlashWarn}}</p>{{end -}}
+{{- if .Error}}<p class="banner fail" role="alert">{{.Error}}</p>{{end -}}
+{{- template "content" . -}}
+</main>
+{{- /* S3: the sentence about changing apps only on signed-in pages, so a
+     stranger can neither read a false promise nor tell whether fix-it
+     buttons are on; a public page is the same bytes either way. */ -}}
+<footer class="{{if not .CSRF}}narrow{{end}}">Queue Goblin{{with .Version}} {{.}}{{end}}.{{if .CSRF}} {{if fixitOn}}Fix-it buttons on: every change needs your password.{{else}}Read-only: it never changes your apps.{{end}}{{end}} Free software: <a href="https://github.com/UnixDaemon12/queue-goblin">source code</a> (AGPL-3.0).</footer></body></html>
+{{define "refresh"}}{{if and .CSRF .Snapshot}}
+<form class="refresh" method="post" action="/refresh">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="back" value="{{if eq .Nav "overview"}}/{{else}}/{{.Nav}}{{end}}">
+  <span>Checked {{ago .Snapshot.Taken}} ago</span>
+  <button type="submit" class="ghost">Check now</button>
+</form>
+{{end}}{{end}}
+{{/* The design system's partials (design 1.7). */}}
+{{define "chip"}}{{with chipOf .}}<span class="chip {{.Class}}"><span class="i" aria-hidden="true"></span>{{.Label}}</span>{{end}}{{end}}
+{{define "state"}}{{with stateOf .}}<span class="chip {{.Class}} s-{{.Key}}"><span class="i" aria-hidden="true"></span>{{.Label}}</span>{{end}}{{end}}
+{{define "empty"}}<p class="empty ok"><span class="i" aria-hidden="true"></span><strong>{{.Title}}</strong>{{with .Sub}} <span class="cell-sub">{{.}}</span>{{end}}</p>{{end}}
+{{/* One line above a password field on a page served over plain HTTP to
+     another machine (C1, roadmap decision 5): the top bar's chip alone is
+     easy to miss while typing a password or an app's key. */}}
+{{define "insecure-note"}}{{if .Insecure}}<p class="notice secure">Not secure: what you type here is sent unencrypted. <a href="/account#https">How to fix</a></p>{{end}}{{end}}

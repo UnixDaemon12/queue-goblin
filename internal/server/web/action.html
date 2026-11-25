@@ -1,0 +1,73 @@
+{{/* The fix-it page (C17, roadmap 2.17; the actions design 3.0 and S8):
+     the confirmation of one planned action, a refusal (the banner, one
+     line of help at most, the way back), or the page after a session's
+     third wrong password. Every word on it comes from constants, the plan
+     the backend built, or names it matched; the plan's live ids (Pre)
+     never reach it. */}}
+{{define "content"}}{{with .Data}}
+{{if .SignIn}}{{/* The banner says "Sign in again"; the one button does not repeat it. */}}
+<section class="card auth act-page">
+  <h1><img src="{{asset "icon.svg"}}" alt="" width="28" height="28"> Queue Goblin</h1>
+  <p><a class="button" href="/login">Sign in</a></p>
+</section>
+{{else}}
+<div class="read act-page">
+{{with .Plan}}
+<p class="crumb"><a href="{{$.Data.Back}}">{{$.Data.BackName}}</a></p>
+<header class="pagehead"><div><h1>{{clean .Heading}}</h1>
+  <p class="summary"><span class="tag">{{$.Data.AppName}}</span> <span class="facts">{{clean .Item}}</span></p></div></header>
+<section class="section" aria-labelledby="a-what">
+  <header class="section-head"><h2 id="a-what">What will happen</h2></header>
+  <ul class="list">
+    {{- range .Undo}}
+    <li class="cell"><span class="cell-main"><span class="cell-title">{{clean .}}</span></span><span class="cell-end"><span class="tag undo">Cannot be undone</span></span></li>
+    {{- end}}
+    {{- range .Effects}}
+    <li class="cell"><span class="cell-main"><span class="cell-title">{{clean .}}</span></span></li>
+    {{- end}}
+    {{- range .Warnings}}
+    <li class="cell warn"><span class="i lead" aria-hidden="true"></span><span class="sr">{{label "warn"}}: </span><span class="cell-main"><span class="cell-title">{{clean .}}</span></span></li>
+    {{- end}}
+  </ul>
+  {{with $.Data.Searches}}<p class="notice">{{.}}</p>{{end}}
+</section>
+<p class="notice">Nothing has been sent yet. Reloading this page only looks again.</p>
+<details class="fold"><summary>Exact request sent to {{$.Data.AppName}}</summary><pre class="code">{{.Call}}</pre></details>
+<section class="section" aria-labelledby="a-confirm">
+  <header class="section-head"><h2 id="a-confirm">Confirm</h2></header>
+  <form method="post" action="/actions">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="step" value="run">
+    {{- with $.Data.Target}}
+    <input type="hidden" name="do" value="{{.Do}}">
+    <input type="hidden" name="app" value="{{.App}}">
+    <input type="hidden" name="what" value="{{.What}}">
+    {{- if $.Data.HasItem}}
+    <input type="hidden" name="item" value="{{.Item}}">
+    {{- end}}{{if .Season}}
+    <input type="hidden" name="season" value="{{.Season}}">
+    {{- end}}{{if .Req}}
+    <input type="hidden" name="req" value="{{.Req}}">
+    {{- end}}{{end}}
+    <input type="hidden" name="from" value="{{$.Data.From}}">
+    <input type="hidden" name="ticket" value="{{$.Data.Ticket.Value}}">
+    {{- if .NeedsCheck}}
+    <label class="check"><input type="checkbox" name="checked" value="1" required> {{clean .CheckLabel}}</label>
+    {{- end}}
+    <label for="password">Queue Goblin password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus maxlength="1024"{{if $.Data.Wrong}} aria-invalid="true" aria-describedby="pw-err">
+    <p class="field-error" id="pw-err">Not the right password.</p>{{else}}>{{end}}
+    <div class="form-actions"><a class="btn ghost" href="{{$.Data.Back}}">Cancel</a><button type="submit"{{if $.Data.Danger}} class="danger"{{end}}>{{clean .RunLabel}}</button></div>
+  </form>
+</section>
+{{else}}{{/* A refusal (C17): the banner above says the one sentence; the
+     box holds the help line, when there is one, and the way back. */}}
+<h1 class="sr">Fix-it action</h1>
+<section class="section">
+{{with $.Data.Help}}<p class="notice">{{.}}</p>{{end}}
+<div class="form-actions"><a class="btn ghost" href="{{$.Data.Back}}">Back to {{$.Data.BackName}}</a></div>
+</section>
+{{end}}
+</div>
+{{end}}
+{{end}}{{end}}

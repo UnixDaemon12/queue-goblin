@@ -1,0 +1,101 @@
+{{define "content"}}
+{{/* One app's settings (roadmap 2.14, view_settings.go). Set in Queue Goblin's
+     environment: read-only cells, a key or password only as Saved or Not
+     set, no field (B11); in place of Test, which the server refuses for
+     it, Check now reads every app again and returns to Settings. A refused POST's
+     banner says where it is changed, so the note does not repeat it. Else
+     one form: Connection (where to find the key, the fields; a saved
+     secret is never filled in), Confirm (the password, Save anyway), the
+     buttons and the test's result under them (after a refused save the
+     page's banner says it, and the line under them gives the reason);
+     Remove folded at the bottom. */}}
+{{with .Data}}{{$d := .}}
+{{$editable := and $d.Writable (not $d.Lockdown) (ne $d.State.Source "env")}}
+<div class="read">
+<p class="crumb"><a href="/settings">Settings</a></p>
+<header class="pagehead">
+  <div>
+    <h1>{{.Spec.Name}}</h1>
+    <p class="summary">{{if .Chip}}{{template "chip" .Status}} {{end}}<span class="facts">{{clean .Facts}}</span></p>
+  </div>
+  {{if eq .State.Source "env"}}{{with $.Snapshot}}
+  <form class="refresh" method="post" action="/refresh">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="back" value="/settings">
+    <span>Checked {{ago .Taken}} ago</span>
+    <button type="submit" class="ghost">Check now</button>
+  </form>{{end}}{{end}}
+</header>
+{{if eq .State.Source "env"}}
+<section class="section" aria-labelledby="s-conn">
+  <header class="section-head"><h2 id="s-conn">Connection</h2></header>
+  <ul class="list ro">{{range .Spec.Fields}}{{$f := .}}
+    <li class="cell"><span class="cell-main"><span class="cell-title">{{.Label}}</span> <span class="cell-sub">{{if eq .Kind "secret"}}{{if index $d.State.SecretSet .Name}}Saved{{else}}Not set{{end}}{{else}}{{with index $d.Values .Name}}{{if eq $f.Kind "select"}}{{optionLabel .}}{{else}}{{.}}{{end}}{{else}}Not set{{end}}{{end}}</span></span></li>{{end}}
+  </ul>
+  {{if not $.Error}}<p class="notice env">{{.Spec.Name}} is set in the environment. Change it there.</p>{{end}}
+</section>
+{{else}}
+<form class="app-form" method="post" action="/settings/app" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <input type="hidden" name="id" value="{{.Spec.ID}}">
+  {{with .Tested}}<input type="hidden" name="tested" value="{{.}}">{{end}}
+  <section class="section" aria-labelledby="s-conn">
+    <header class="section-head"><h2 id="s-conn">Connection</h2></header>
+    <div class="fields">
+    {{template "insecure-note" $}}
+    {{if not $editable}}<p class="notice">{{if $d.Lockdown}}Saving is locked here (QUEUE_GOBLIN_UI_LOCKDOWN). Test still works.{{else}}{{$d.Problem}}{{end}}</p>{{end}}
+    <p class="help">{{whereLine .Spec}}</p>
+    {{range .Spec.Fields}}{{$f := .}}{{$saved := and (eq .Kind "secret") (index $d.State.SecretSet .Name)}}
+    <label for="{{.Name}}">{{.Label}}{{if .Optional}} <span class="tag">Optional</span>{{end}}{{if eq .Kind "secret"}}{{if $d.Tested}} <span class="tag">Tested</span>{{else if $saved}} <span class="tag">Saved</span>{{end}}{{end}}</label>
+    {{with .Help}}<p class="help" id="{{$f.Name}}-help">{{.}}</p>{{end}}
+    {{if eq .Kind "select"}}
+    <select id="{{.Name}}" name="{{.Name}}"{{with .Help}} aria-describedby="{{$f.Name}}-help"{{end}}>
+      {{range .Options}}<option value="{{.}}" {{if eq . (index $d.Values $f.Name)}}selected{{end}}>{{optionLabel .}}</option>{{end}}
+    </select>
+    {{else if eq .Kind "secret"}}
+    <input id="{{.Name}}" name="{{.Name}}" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false"{{with .Help}} aria-describedby="{{$f.Name}}-help"{{end}}
+      placeholder="{{if $d.Tested}}Tested. Leave empty to use it.{{else if $saved}}Saved. Leave empty to keep it.{{end}}">
+    {{if and $editable .Optional $saved}}
+    <label class="check"><input type="checkbox" name="clear" value="{{.Name}}"{{if index $d.Cleared .Name}} checked{{end}}> Forget the saved one{{if eq .Name "QUEUE_GOBLIN_MAINTAINERR_PASSWORD"}} (empty the user name too){{end}}</label>
+    {{end}}
+    {{else}}
+    <input id="{{.Name}}" name="{{.Name}}" value="{{index $d.Values .Name}}" placeholder="{{.Placeholder}}" maxlength="4096" spellcheck="false" autocapitalize="off"{{with .Help}} aria-describedby="{{$f.Name}}-help"{{end}}>
+    {{end}}
+    {{end}}
+    </div>
+  </section>
+  {{if $editable}}
+  <section class="section" aria-labelledby="s-confirm">
+    <header class="section-head"><h2 id="s-confirm">Confirm</h2></header>
+    <div class="fields">
+    <label for="password">Queue Goblin password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024">
+    <label class="check"><input type="checkbox" name="anyway" value="1"> Save anyway if the test fails</label>
+    </div>
+  </section>
+  {{end}}
+  <div class="form-actions">
+    <button type="submit" name="action" value="test" class="ghost">Test</button>
+    {{if $editable}}<button type="submit" name="action" value="save">Save</button>{{end}}
+  </div>
+  {{with .TestOK}}<p class="banner ok" role="status">{{clean .}}</p>{{end}}
+  {{with .TestError}}{{if $.Error}}<p class="field-error">Reason: {{clean .}}</p>{{else}}<p class="banner fail" role="alert">Could not read it: {{clean .}}</p>{{end}}{{end}}
+</form>
+{{if and $editable (eq .State.Source "ui")}}
+<section class="section" aria-labelledby="s-remove">
+  <header class="section-head"><h2 id="s-remove">Remove</h2></header>
+  <details class="fold"><summary>Remove {{.Spec.Name}}…</summary>
+  <form method="post" action="/settings/remove">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{.Spec.ID}}">
+    <label for="rm-password">Queue Goblin password</label>
+    <input id="rm-password" name="password" type="password" autocomplete="current-password" required maxlength="1024">
+    <div class="form-actions"><button type="submit" class="danger">Remove</button></div>
+  </form>
+  </details>
+</section>
+{{end}}
+{{end}}
+</div>
+{{end}}
+{{end}}

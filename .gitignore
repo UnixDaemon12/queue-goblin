@@ -1,0 +1,14 @@
+/bin/
+*.test
+*.out
+.env
+
+# Internal operations notes (hostnames, addresses, firewall layout). Kept local, never committed.
+docs/HANDOFF-*.md
+
+# Local secrets for compose.yaml. Never committed.
+secrets/
+
+# Local builds of the binary.
+/queue-goblin
+/cmd/queue-goblin/queue-goblin

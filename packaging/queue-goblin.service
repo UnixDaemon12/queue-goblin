@@ -1,0 +1,68 @@
+# Queue Goblin as a systemd service. install.sh puts this in
+# /etc/systemd/system/queue-goblin.service; settings live in /etc/queue-goblin/queue-goblin.env.
+# install.sh also writes queue-goblin.service.d/10-credentials.conf beside it on
+# every run: a LoadCredentialEncrypted= line for each key in
+# /etc/queue-goblin/credentials, which systemd decrypts at start into a folder only
+# this service can read ($CREDENTIALS_DIRECTORY), and QUEUE_GOBLIN_MASTER_KEY_FILE.
+[Unit]
+Description=Queue Goblin: watches your media stack (read-only)
+Documentation=https://github.com/UnixDaemon12/queue-goblin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=queue-goblin
+Group=queue-goblin
+EnvironmentFile=/etc/queue-goblin/queue-goblin.env
+Environment=QUEUE_GOBLIN_DATA_DIR=/var/lib/queue-goblin
+Environment=GOMEMLIMIT=200MiB
+ExecStart=/usr/local/bin/queue-goblin serve
+Restart=on-failure
+RestartSec=5s
+# A pending alert may take up to 35 s to send on shutdown.
+TimeoutStopSec=40s
+
+# Queue Goblin only needs its data directory and the network. ProtectSystem=strict
+# leaves /etc readable, so the settings file (and, on systemd older than
+# 251, the key files in /etc/queue-goblin/secrets) can be read but not changed.
+StateDirectory=queue-goblin
+StateDirectoryMode=0700
+# /run/queue-goblin, 0700 and the service user's, for the admin socket that
+# `sudo -u queue-goblin queue-goblin pairs` talks to. systemd makes it at start
+# (ProtectSystem=strict would stop Queue Goblin making it) and removes it at stop.
+RuntimeDirectory=queue-goblin
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# A refused system call fails instead of killing Queue Goblin.
+SystemCallErrorNumber=EPERM
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

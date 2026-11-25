@@ -1,0 +1,117 @@
+{{define "content"}}
+{{/* The Apps page (roadmap 2.6, view_apps.go): the page's own problems
+     (what its tab badge counts) as problem cards and Not running, then
+     every app in its section, one cell each; the table of where each app
+     runs folds into the Hosts section. */}}
+{{$b := appsBoard .}}
+<header class="pagehead">
+  <div>
+    <h1 class="sr">Apps</h1>
+    {{if or $b.Count $b.Need.Total}}<p class="summary">{{if $b.Calm}}<span class="facts">All good · {{$b.Count}} {{word $b.Count "app" "apps"}}</span>{{else}}{{with $b.Need.Fail}}<span class="chip fail"><span class="i" aria-hidden="true"></span>{{.}} failing</span> {{end}}{{with $b.Need.Warn}}<span class="chip warn"><span class="i" aria-hidden="true"></span>{{.}} {{word . "needs" "need"}} attention</span> {{end}}{{with $b.Need.Unknown}}<span class="chip unknown"><span class="i" aria-hidden="true"></span>{{.}} unknown</span> {{end}}<span class="facts">{{$b.Count}} {{word $b.Count "app" "apps"}}</span>{{end}}</p>{{end}}
+  </div>
+  {{template "refresh" .}}
+</header>
+{{with .Snapshot}}
+{{/* "Check all again" (actions spec 3.4, D12): one per page, in the title
+     bar of the first section that holds a failing row. The cards are worst
+     first, so the first tells (range … break reads only that one). */ -}}
+{{$fail := false}}{{range $b.Problems}}{{$fail = eq .Status "fail"}}{{break}}{{end}}
+{{with $b.Problems}}
+<section class="section flat" aria-labelledby="s-needs">
+  <header class="section-head"><h2 id="s-needs">Needs you</h2> <span class="n">{{len .}}</span>{{if $fail}} {{template "recheck" $.CSRF}}{{end}}</header>
+  {{range .}}<article class="card problem {{.Status}}">
+    <header class="card-head"><h3>{{.Name}}</h3> {{template "chip" .Status}}</header>
+    {{with .Line}}<p class="cell-sub">{{.}}</p>{{end}}
+    {{with .More}}<details class="fold"><summary>{{if eq (len .) 1}}Why{{else}}{{len .}} problems{{end}}</summary>{{range .}}
+      <p>{{.}}</p>{{end}}</details>{{end}}
+    {{if .Home}}<footer class="card-foot"><a class="go" href="{{.Home}}">Open {{.Page}}<span class="i i-chevron-right" aria-hidden="true"></span></a></footer>{{end}}
+  </article>{{end}}
+</section>
+{{end}}
+{{with $b.NotRunning}}
+<section class="section" id="not-running" aria-labelledby="s-down">
+  <header class="section-head"><h2 id="s-down">Not running</h2> <span class="n">{{len .}}</span>{{range .}}{{if $fail}}{{else if eq .Status "fail"}}{{$fail = true}} {{template "recheck" $.CSRF}}{{end}}{{end}}</header>
+  <ul class="list apps">{{range .}}<li>{{template "appcell" .}}</li>
+  {{end}}</ul>
+</section>
+{{end}}
+{{range $b.Sections}}
+<section class="section" id="{{.ID}}" aria-labelledby="s-{{.ID}}">
+  <header class="section-head"><h2 id="s-{{.ID}}">{{.Name}}</h2> <span class="n">{{len .Cells}}</span></header>
+  <ul class="list apps">{{range .Cells}}<li>{{template "appcell" .}}</li>
+  {{end}}</ul>
+</section>
+{{end}}
+{{with $b.Hosts}}
+<section class="section" id="hosts" aria-labelledby="s-hosts">
+  <header class="section-head"><h2 id="s-hosts">Hosts</h2> <span class="n">{{len .Sources}}</span></header>
+  <ul class="list apps">{{range .Sources}}<li>{{template "appcell" .}}</li>
+  {{end}}</ul>
+  {{with .Notes}}<p class="notice">{{range $i, $n := .}}{{if $i}} {{end}}{{$n}}{{end}}</p>{{end}}
+  <details class="fold hosts-fold"><summary>Where your apps run · {{.Fold}}</summary>
+  {{with .Placements}}
+  <div class="scroll">
+  <table class="data hosts" role="table">
+    <thead role="rowgroup"><tr role="row"><th role="columnheader">App</th> <th role="columnheader">State</th> <th role="columnheader">Up</th></tr></thead>
+    <tbody role="rowgroup">
+    {{range .}}<tr role="row" class="{{pill .Status}}"><td role="cell"><strong>{{kindName .Service}}</strong><br><span class="cell-sub">{{with box .}}{{clean .}}{{else}}{{clean .Summary}}{{end}}</span></td> <td role="cell" data-label="State"><span class="sr">{{label .Status}}: </span>{{with stateText .}}{{.}}{{else}}{{label .Status}}{{end}}</td> <td role="cell" class="nowrap" data-label="Up">{{uptime .Uptime}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <p>No VM or container matched an app. Name them after the app, or map them with QUEUE_GOBLIN_PROXMOX_GUESTS or QUEUE_GOBLIN_DOCKER_CONTAINERS.</p>
+  {{end}}
+  </details>
+</section>
+{{end}}
+{{if not $b.Count}}<section class="section"><p class="empty"><span class="i i-info" aria-hidden="true"></span><strong>No apps yet</strong> <span class="cell-sub">Add them below</span></p></section>{{end}}
+{{with .Updates}}{{with .Rows}}
+{{/* Updates and backups in the design system's section and fold cells
+     (design C4, C5): a row's status is updateStatus's (its
+     backups' when they need a look or cannot be read, a note when an
+     update waits, Unknown when the update check gave no answer, else
+     calm); the how, the app's own message and the backup rule's sentence
+     fold (a row with none of them is a plain cell, with nothing to open).
+     The facts line leads with the update's state, so a phone that cuts it
+     still shows the state, then the version the app runs (actions spec
+     4.1). What Queue Goblin cannot check is one line under the list (4.1). */}}
+<section class="section" id="updates" aria-labelledby="updates-h">
+  <header class="section-head"><h2 id="updates-h">Updates and backups</h2> <span class="n">{{len .}}</span></header>
+  <ul class="list apps">
+    {{range .}}{{$st := updateStatus .}}
+    {{$fold := or .Update.How .Update.Message .Update.Notes .Backups.Text .Backups.Name}}
+    <li>{{if $fold}}<details class="cell-fold"><summary class="cell {{$st}}">{{else}}<div class="cell {{$st}}">{{end}}<span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Name}}</span> <span class="cell-sub">{{.Update.Text}}{{with .Version}} · running {{clean .}}{{end}}{{with .Backups.Newest}} · backup {{.}}{{end}}</span></span>{{if ne $st "ok"}} <span class="cell-end">{{template "chip" $st}}</span>{{end}}{{if $fold}}</summary>
+      <div class="fold-body">{{with .Update.How}}<p>{{.}}</p>{{end}}{{with .Update.Message}}<p class="muted">{{.}}</p>{{end}}{{range .Update.Notes}}<p class="muted">{{.}}</p>{{end}}{{with .Backups.Text}}<p>{{.}}</p>{{end}}{{with .Backups.Name}}<p class="mono">{{.}}</p>{{end}}</div></details>{{else}}</div>{{end}}</li>{{end}}
+  </ul>
+  <p class="notice">We see only that each app wrote a backup into its own folder, not whether it is copied anywhere else.</p>
+</section>
+{{end}}{{end}}
+{{with $b.Add}}
+<section class="section" id="add" aria-labelledby="s-add">
+  <details class="cell-fold"><summary class="cell"><span class="i lead i-gear" aria-hidden="true"></span><span class="cell-main"><span class="cell-title" id="s-add">{{if $b.Count}}Add more apps{{else}}Add apps{{end}}</span></span> <span class="cell-end"><span class="n">{{len .}}</span></span></summary>
+  <div class="fold-body">{{range .}}<p>{{if settingsOn}}<a href="/settings/app?id={{.ID}}">{{.Name}}</a>{{with .Where}} · {{.}}{{end}}{{else}}{{.Name}}: <span class="mono">{{.Settings}}</span>{{end}}</p>{{end}}
+  {{if not settingsOn}}<p>Add the settings to the environment and restart it. docs/install.md has every step.</p>{{end}}</div>
+  </details>
+</section>
+{{end}}
+{{$timing := appsScanTiming .}}{{if $timing.Duration}}{{$calls := appsCalls .}}
+{{range $calls.Slow}}<p class="notice">{{.}}</p>{{end}}
+<details class="fold" id="scan-timing">
+  <summary>Diagnostics</summary>
+  <dl class="facts"><dt>{{if $timing.Stale}}Older scan time{{else}}Latest scan time{{end}}</dt><dd>{{$timing.Duration}}</dd>{{with $timing.Previous}}<dt>Previous scan</dt><dd>{{.}}</dd>{{end}}</dl>
+  {{$a := .ServarrReadAttempts}}{{if or $a.Sonarr.Count $a.Radarr.Count $a.Prowlarr.Count}}
+  <p>{{if $timing.Stale}}Older scan{{else}}Latest scan{{end}}: Servarr API read attempts, not app health.{{with $a.Sonarr}}{{if .Count}}<br>Sonarr: {{if .AtLeast}}At least {{end}}{{.Count}}{{end}}{{end}}{{with $a.Radarr}}{{if .Count}}<br>Radarr: {{if .AtLeast}}At least {{end}}{{.Count}}{{end}}{{end}}{{with $a.Prowlarr}}{{if .Count}}<br>Prowlarr: {{if .AtLeast}}At least {{end}}{{.Count}}{{end}}{{end}}</p>
+  {{else}}<p>Queue Goblin measures the whole scan, not an individual app.</p>{{end}}
+  {{with $calls.Lines}}<p>Calls since Queue Goblin started, and the usual slowest call:{{range .}}<br>{{.}}{{end}}</p>{{end}}
+</details>
+{{end}}
+{{else}}<p class="muted">The first check is still running.</p>{{end}}
+{{end}}
+
+{{define "appcell"}}{{if .Fold}}<details class="cell-fold"><summary class="cell {{.Status}}">{{template "appcell-in" .}}</summary>
+  <div class="fold-body">{{range .Facts}}<p>{{clean .Label}} · {{clean .Value}}</p>{{end}}{{range .Detail}}<p>{{.}}</p>{{end}}{{with .Away}}<p><a href="{{.}}">Open {{$.Page}}</a></p>{{end}}{{with .Settings}}<p><a href="{{.}}">Settings</a></p>{{end}}</div></details>{{else if .Link}}<a class="cell {{.Status}}" href="{{.Link}}">{{template "appcell-in" .}}</a>{{else}}<div class="cell {{.Status}}">{{template "appcell-in" .}}</div>{{end}}{{end}}
+
+{{define "appcell-in"}}<span class="i lead{{with .Icon}} {{.}}{{end}}" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Name}}</span>{{with .Sub}} <span class="cell-sub">{{.}}</span>{{end}}</span>{{if or .Tag (ne .Status "ok")}} <span class="cell-end">{{with .Tag}}<span class="tag">{{.}}</span> {{end}}{{if .Elsewhere}}<span class="tag"><span class="sr">{{label .Status}}: </span>On {{.Page}}</span>{{else if ne .Status "ok"}}{{template "chip" .Status}}{{end}}</span>{{end}}{{end}}
+
+{{define "recheck"}}<form class="tools refresh" method="post" action="/refresh"><input type="hidden" name="csrf" value="{{.}}"><input type="hidden" name="back" value="/apps"><button class="btn ghost small">Check all again</button></form>{{end}}

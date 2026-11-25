@@ -1,0 +1,48 @@
+{{define "content"}}{{$v := false}}{{with .Snapshot}}{{with .Setup}}{{$v = configView .}}{{end}}{{end}}
+<header class="pagehead">
+  <div><h1 class="sr">Config</h1>{{with $v}}
+    <p class="summary">{{if .ToChange}}<span class="chip {{.Worst}}"><span class="i" aria-hidden="true"></span>{{.ToChange}} to change</span> {{end}}<span class="facts">{{with .Unknown}}{{.}} unknown · {{end}}{{.Checked}} checked</span></p>{{end}}</div>
+  {{template "refresh" .}}
+</header>
+{{- with .Snapshot}}{{with .Setup}}{{if not .CheckedAt.IsZero}}<p class="muted small">Settings checked {{sinceText .CheckedAt}}. Check now to refresh.</p>{{end}}
+<section class="section" aria-label="Settings checked">
+{{- if $v.Calm}}{{template "empty" (emptyState "All settings fine" "")}}{{else}}<div class="stats">
+{{- range $v.Stats}}
+<div class="stat{{with .Class}} {{.}}{{end}}"><span class="num">{{.N}}</span> <span class="label">{{if .Class}}<span class="i" aria-hidden="true"></span>{{end}}{{.Label}}</span></div>
+{{- end}}</div>{{end}}
+{{- range .Errors}}
+<p class="banner warn">{{clean .}}</p>
+{{- end}}</section>
+{{- /* "Check all again" (actions spec 3.4, D12): in the title bar of the
+     first app whose settings fail; each app's list is worst first. */}}
+{{- $todo := eq $v.Worst "fail"}}
+{{- range $v.Apps}}{{$a := .}}
+<section class="section checks" aria-labelledby="s-{{.App}}"><header class="section-head"><h2 id="s-{{.App}}">{{app .App}}</h2>{{if $todo}}{{range .Change}}{{if eq .Status "fail"}}{{$todo = false}} {{template "recheck" $.CSRF}}{{end}}{{break}}{{end}}{{end}}</header>
+{{- if or .Change .Notes .Fine}}<ul class="list">
+{{- range .Change}}
+{{template "setting" .}}
+{{- end}}{{with .Notes}}
+<li><details class="cell-fold"><summary class="cell info"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Notes <span class="n">{{$a.NotesN}}</span></span></span></summary><ul class="list">
+{{- range .}}
+{{template "setting" .}}
+{{- end}}</ul></details></li>{{end}}{{with .Fine}}
+<li><details class="cell-fold"><summary class="cell ok"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Fine <span class="n">{{$a.FineN}}</span></span></span></summary><ul class="list">
+{{- range .}}
+<li class="cell ok"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{clean .Name}}{{if gt .N 1}} <span class="n">×{{.N}}</span>{{end}}</span> <span class="cell-sub">{{clean .Have}}</span></span></li>
+{{- end}}</ul></details></li>{{end}}</ul>{{else}}{{template "empty" (emptyState "Nothing to change" "")}}{{end}}</section>
+{{- end}}
+{{with .Guide}}<p class="cell-sub">Checks tagged TRaSH: <a href="https://trash-guides.info/">trash-guides.info</a>, {{date .Date}} (commit {{slice .Commit 0 7}}, MIT licence).</p>{{end}}
+{{- else}}
+<section class="section">{{if .Watches "sonarr" "radarr" "prowlarr"}}<p class="notice">Checked with the next look at Sonarr, Radarr and Prowlarr.</p>{{else}}<ul class="list"><li><a class="cell" href="{{if settingsOn}}/settings{{else}}/apps#add{{end}}"><span class="i lead i-gear" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Add Sonarr or Radarr</span> <span class="cell-sub">Their settings are checked here</span></span></a></li></ul>{{end}}</section>
+{{- end}}{{end}}
+{{end}}
+
+{{/* One setting to change, or a note: its name (with a count when the app
+     says it more than once), what it is and what works, its shape and chip
+     (a note's fold says "Notes" once instead); why and where to change it
+     folded. Fine settings are a name and its value. */}}
+{{define "setting"}}<li><details class="cell-fold"><summary class="cell {{pill .Status}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{clean .Name}}{{if gt .N 1}} <span class="n">×{{.N}}</span>{{end}}</span> <span class="cell-sub">{{if .Source}}<span class="tag">TRaSH</span> {{end}}{{clean .Have}}{{if and .Have .Want}} → {{end}}{{clean .Want}}</span></span>{{if ne .Status "info"}} <span class="cell-end">{{template "chip" .Status}}</span>{{end}}</summary><div class="fold-body"><p>{{clean .Why}}</p>{{with .Where}}<p>{{clean .}}</p>{{end}}</div></details></li>{{end}}
+{{/* "Check all again" (actions spec 3.4, D12): the page's one recheck
+     form, the same markup on every page but its back (one shared partial
+     can replace them all). */}}
+{{define "recheck"}}<form class="tools refresh" method="post" action="/refresh"><input type="hidden" name="csrf" value="{{.}}"><input type="hidden" name="back" value="/config"><button class="btn ghost small">Check all again</button></form>{{end}}

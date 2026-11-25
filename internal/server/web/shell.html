@@ -1,0 +1,21 @@
+{{/* The shell (roadmap 2.0, C1 and C3), drawn once per snapshot, page and
+     transport by places.go and put in layout.html: the skip link, the top
+     bar with the five places, the "Not secure" chip and the gear, then the
+     tabs of the page's place. Only signed-in pages show it. Icons are empty
+     spans, which assistive tech skips. It is on every page, so it is kept
+     short: no indentation. */}}
+{{define "shell"}}<a class="skip" href="#main">Skip to content</a>
+<header class="topbar"><div class="topbar-in">
+<a class="brand" href="/"><img src="{{asset "icon.svg"}}" alt="" width="24" height="24"><span>Queue Goblin</span></a>
+<nav class="places" aria-label="Main">{{range .Places}}
+<a href="{{.Href}}"{{with .Current}} aria-current="{{.}}"{{end}}><span class="i i-{{.Icon}}"></span><span>{{.Name}}</span>{{template "badge" .Badge}}</a>{{end}}
+</nav>
+{{if .Insecure}}<a class="chip warn secure" href="/account#https"><span class="i i-lock-open"></span><span class="label">Not secure</span></a>
+{{end}}{{with .Gear}}<a class="gear" href="{{.Href}}"{{with .Current}} aria-current="{{.}}"{{end}}><span class="i i-{{.Icon}}"></span><span class="label">{{.Name}}</span>{{template "badge" .Badge}}</a>{{end}}
+</div></header>
+{{with .Tabs}}<div class="subbar"><nav class="segmented" aria-label="{{.Label}}">{{range .Tabs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Name}}{{template "badge" .Badge}}</a>{{end}}</nav></div>
+{{end}}{{end}}
+{{/* A badge (C9): the number ("99+" past 99), and the exact count in words
+     for screen readers. The space before it keeps the name and the number
+     apart when read aloud. */}}
+{{define "badge"}}{{if .N}} <span class="badge {{.Class}}">{{.Shown}}<span class="sr"> ({{.Words}})</span></span>{{end}}{{end}}

@@ -1,0 +1,64 @@
+{{define "content"}}{{with .Data}}
+<header class="pagehead">
+  <div><h1 class="sr">Profiles</h1>
+    <p class="summary">Would Sonarr or Radarr grab a release?</p></div>
+</header>
+<div class="read">
+<form class="section dry" method="get" action="/profiles">
+  <label for="p-release">Release name</label>
+  <p class="help" id="p-release-help">Leave empty to check the profiles only.</p>
+  <input id="p-release" name="release" value="{{.Req.Release}}" placeholder="Show.Name.S01E01.1080p.WEB-DL-GROUP" maxlength="300" aria-describedby="p-release-help"{{if not .Ran}} autofocus{{end}}>
+  <div class="pair">
+    <div><label for="p-app">App</label>
+      <select id="p-app" name="app">
+        <option value="">Sonarr and Radarr</option>
+        <option value="sonarr"{{if eq .Req.App "sonarr"}} selected{{end}}>Sonarr</option>
+        <option value="radarr"{{if eq .Req.App "radarr"}} selected{{end}}>Radarr</option>
+      </select></div>
+    <div><label for="p-profile">Profile</label>
+      <select id="p-profile" name="profile">
+        <option value="">The item's own</option>
+        {{range .Options}}<option value="{{.Name}}"{{if eq (lower .Name) (lower $.Data.Req.Profile)}} selected{{end}}>{{clean .Name}} ({{.Services}})</option>{{end}}
+      </select></div>
+  </div>
+  <div class="pair">
+    <div><label for="p-size">Size</label>
+      <input id="p-size" name="size" value="{{.SizeText}}" placeholder="4.2 GB" maxlength="32"></div>
+    <div><label for="p-protocol">Protocol</label>
+      <select id="p-protocol" name="protocol">
+        <option value="">Either</option>
+        <option value="usenet"{{if eq .Req.Protocol "usenet"}} selected{{end}}>Usenet</option>
+        <option value="torrent"{{if eq .Req.Protocol "torrent"}} selected{{end}}>Torrent</option>
+      </select></div>
+  </div>
+  <div class="form-actions"><button type="submit">Check</button></div>
+</form>
+{{with profilesOf .}}
+{{if .Cells}}
+<section class="section tl" aria-labelledby="p-verdict">
+  <header class="section-head"><h2 id="p-verdict">{{.Verdict}}</h2></header>
+  <ul class="list">{{range .Cells}}{{template "prof-cell" .}}{{end}}</ul>
+  {{with .NotChecked}}<details class="fold"><summary>What this cannot check</summary>{{range .}}<p>{{.}}</p>{{end}}</details>{{end}}
+</section>
+{{end}}
+{{if $.Data.Ran}}
+<section class="section tl" aria-labelledby="p-check">
+  <header class="section-head"><h2 id="p-check">Profile check</h2> <span class="n">{{.Profiles}} {{word .Profiles "profile" "profiles"}}</span></header>
+  {{if .Findings}}<ul class="list">{{range .Findings}}{{if .Why}}<li><details class="cell-fold"><summary class="cell {{.Status}}">{{template "prof-finding" .}}</summary><div class="fold-body"><p>{{.Why}}</p></div></details></li>{{else}}<li class="cell {{.Status}}">{{template "prof-finding" .}}</li>{{end}}{{end}}</ul>
+  {{else}}{{template "empty" (emptyState "No problems" "")}}{{end}}
+</section>
+{{end}}
+{{end}}
+{{range .Outcome.Errors}}<p class="banner warn">{{clean .}}</p>{{end}}
+</div>
+{{end}}{{end}}
+
+{{/* One app's answer: the item and the reason, the app and the verdict;
+     its fold holds the profile, the score and every check. */}}
+{{define "prof-cell"}}<li><details class="cell-fold"><summary class="cell {{.Class}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Item}}</span> <span class="cell-sub">{{.Reason}}</span></span> <span class="cell-end"><span class="tag">{{.App}}</span> <span class="chip {{.Class}}"><span class="i" aria-hidden="true"></span>{{.Label}}</span></span></summary>
+  <div class="fold-body">{{with .Why}}<p>{{.}}</p>{{end}}
+    {{if .Profile}}<p>Profile {{.Profile}}{{if .WhatIf}} (chosen){{end}}</p>{{end}}
+    {{with .Quality}}<p>{{.}} · score {{$.Score}}{{with $.Parts}}: {{.}}{{end}}</p>{{end}}
+    {{with .Checks}}<ul class="list">{{range .}}<li class="cell {{pill .Status}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{clean .Name}}</span> <span class="cell-sub">{{clean .Detail}}</span></span> <span class="cell-end"><span class="chip {{pill .Status}}"><span class="i" aria-hidden="true"></span>{{checkLabel .Status}}</span></span></li>{{end}}</ul>{{end}}
+  </div></details></li>{{end}}
+{{define "prof-finding"}}<span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{with .Profile}}{{.}}{{else}}Custom formats{{end}}</span> <span class="cell-sub">{{.Head}}</span></span> <span class="cell-end"><span class="tag">{{.App}}</span> {{template "chip" .Status}}</span>{{end}}

@@ -1,0 +1,56 @@
+{{define "content"}}
+<h1 class="sr">Account</h1>
+<div class="read">
+<section class="section" id="https" aria-labelledby="s-https">
+  <header class="section-head"><h2 id="s-https">Connection</h2></header>
+  <ul class="list">{{if .Insecure}}
+    <li class="cell warn"><span class="i lead i-lock-open" aria-hidden="true"></span>
+      <span class="cell-main"><span class="cell-title">Plain HTTP</span><span class="cell-sub">Others on this network can read this session</span></span>
+      <span class="cell-end"><span class="chip warn"><span class="i" aria-hidden="true"></span>Not secure</span></span></li>{{else}}
+    <li class="cell"><span class="i lead i-lock" aria-hidden="true"></span>
+      <span class="cell-main"><span class="cell-title">Private connection</span></span>
+      <span class="cell-end"><span class="chip ok"><span class="i" aria-hidden="true"></span>Secure</span></span></li>{{end}}
+  </ul>{{if .Insecure}}
+  <details class="fold"><summary>How to fix</summary>
+    <p>Put Queue Goblin behind a reverse proxy that serves HTTPS, list it in <code>QUEUE_GOBLIN_TRUSTED_PROXIES</code> and have it send <code>X-Forwarded-Proto: https</code>.</p>
+    <p>Or serve HTTPS directly: set <code>QUEUE_GOBLIN_TLS_CERT_FILE</code> and <code>QUEUE_GOBLIN_TLS_KEY_FILE</code>.</p>
+  </details>{{end}}
+</section>
+{{with access}}<section class="section" id="access" aria-labelledby="s-access">
+  <header class="section-head"><h2 id="s-access">Access</h2><span class="n">{{len .}}</span></header>
+  <p class="muted small">Each is set in Queue Goblin's environment; change it and restart Queue Goblin.</p>
+  <ul class="list">{{range .}}
+    <li><details class="cell-fold"><summary class="cell {{pill .Status}}"><span class="i lead" aria-hidden="true"></span>
+      <span class="cell-main"><span class="cell-title">{{.Who}}</span><span class="cell-sub">{{accessLine .}}</span></span>
+      <span class="cell-end">{{template "chip" (pill .Status)}}</span></summary>
+      <div class="fold-body"><p>{{.Text}}</p></div></details></li>{{end}}
+  </ul>
+</section>{{end}}
+<section class="section" aria-labelledby="s-password">
+  <header class="section-head"><h2 id="s-password">Password</h2></header>
+  {{if .Lockdown}}
+  <p class="notice">Turned off here (lockdown). Run <code>queue-goblin passwd</code> on the server.</p>
+  {{else}}
+  <form method="post" action="/account/password">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="current">Current password</label>
+    <input id="current" name="current" type="password" autocomplete="current-password" required maxlength="1024">
+    <label for="new">New password</label>
+    <p class="help" id="new-help">At least 12 characters. Signs out other browsers.</p>
+    <input id="new" name="new" type="password" autocomplete="new-password" required minlength="12" maxlength="1024" aria-describedby="new-help">
+    <label for="confirm">New password again</label>
+    <input id="confirm" name="confirm" type="password" autocomplete="new-password" required minlength="12" maxlength="1024">
+    <div class="form-actions"><button type="submit">Change password</button></div>
+  </form>
+  {{end}}
+</section>
+<section class="section" aria-labelledby="s-sessions">
+  <header class="section-head"><h2 id="s-sessions">Sessions</h2></header>
+  <form class="signout" method="post" action="/logout">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <span class="cell-main"><span class="cell-title">This browser</span></span>
+    <button type="submit" class="ghost small">Sign out</button>
+  </form>
+</section>
+</div>
+{{end}}

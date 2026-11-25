@@ -1,0 +1,104 @@
+# Example deployment. Queue Goblin starts with no apps set: open it, sign in, and
+# add every app under Settings. What you save there is encrypted with the
+# master key in the gluarr-keys volume, which Queue Goblin makes on first start.
+#
+#   docker compose up -d --build
+#   docker compose logs queue-goblin     # shows the one-time setup code on first start
+#
+# Signing in needs HTTPS through your reverse proxy (QUEUE_GOBLIN_TRUSTED_PROXIES
+# below), or QUEUE_GOBLIN_ALLOW_HTTP on a network you trust: through Docker's port
+# mapping the browser does not count as this machine.
+#
+# To set an app here instead of in the web UI, uncomment its lines below, put
+# its key in secrets/<name> (one value per file, from the app's Settings →
+# General), and uncomment that secret in both secrets: lists. The container
+# runs as uid 65532, so make each file readable by that user only:
+#   sudo chown 65532 secrets/* && sudo chmod 0400 secrets/*
+
+services:
+  queue-goblin:
+    build: .
+    image: queue-goblin:local
+    restart: unless-stopped
+    read_only: true
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Always set limits (Orbit product rule). Queue Goblin idles at a few MB.
+    mem_limit: 128m
+    # Equal to mem_limit, so the 128m budget cannot spill into swap.
+    memswap_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    # On stop Queue Goblin waits up to 10 s for open requests and 25 s for the
+    # last check and alert; Docker's default of 10 s would cut alerts off.
+    stop_grace_period: 40s
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+      # The admin socket for `docker exec -it <container> queue-goblin pairs`:
+      # private to the container's user, in memory, never in a volume.
+      # If you change user: above, set uid= and gid= here to match.
+      - /run/queue-goblin:size=1m,mode=0700,uid=65532,gid=65532,noexec,nosuid,nodev
+    ports:
+      # Bind to localhost and publish through your reverse proxy with TLS.
+      - "127.0.0.1:8484:8484"
+    environment:
+      # Optional: apps set here rather than in the web UI.
+      # QUEUE_GOBLIN_SONARR_URL: https://sonarr.example.lan
+      # QUEUE_GOBLIN_SONARR_API_KEY_FILE: /run/secrets/sonarr_key
+      # QUEUE_GOBLIN_RADARR_URL: https://radarr.example.lan
+      # QUEUE_GOBLIN_RADARR_API_KEY_FILE: /run/secrets/radarr_key
+      # QUEUE_GOBLIN_PROWLARR_URL: https://prowlarr.example.lan
+      # QUEUE_GOBLIN_PROWLARR_API_KEY_FILE: /run/secrets/prowlarr_key
+      # Optional: turns on /metrics and /api/v1 for Orbit (bearer token,
+      # 24+ characters).
+      # QUEUE_GOBLIN_READ_TOKEN_FILE: /run/secrets/queue_goblin_read_token
+      # The reverse proxy's address as Queue Goblin sees it, so X-Forwarded-Proto/For
+      # are believed. Name that one address, not a whole range: every address
+      # listed can claim to be any client. (For a proxy on this host it is the
+      # network's gateway: docker network inspect.)
+      QUEUE_GOBLIN_TRUSTED_PROXIES: 192.0.2.10
+      QUEUE_GOBLIN_REFRESH: 5m
+      # Dates on the pages use this time zone (the image carries tzdata).
+      TZ: Etc/UTC
+      QUEUE_GOBLIN_LOG_LEVEL: info
+      # Go's memory target, under mem_limit, so Queue Goblin frees memory before
+      # the container limit is reached.
+      GOMEMLIMIT: 100MiB
+      # QUEUE_GOBLIN_ALLOW_HTTP: "1"      # only on a trusted network without TLS
+      # QUEUE_GOBLIN_UI_LOCKDOWN: "1"     # password changes only via `queue-goblin passwd`
+      # The master key: by default /keys/master.key in the gluarr-keys volume.
+      # To keep it as a Docker secret instead, make it once
+      #   head -c 32 /dev/urandom | base64 > secrets/queue_goblin_master_key
+      #   sudo chown 65532 secrets/queue_goblin_master_key && sudo chmod 0400 secrets/queue_goblin_master_key
+      # then uncomment this line and queue_goblin_master_key in both secrets: lists.
+      # Never replace a key in use: the settings saved with it would be lost.
+      # QUEUE_GOBLIN_MASTER_KEY_FILE: /run/secrets/queue_goblin_master_key
+    # secrets:
+    #   - sonarr_key
+    #   - radarr_key
+    #   - prowlarr_key
+    #   - queue_goblin_read_token
+    #   - queue_goblin_master_key
+    volumes:
+      - gluarr-data:/data
+      # Apart from gluarr-data, so a backup of the data never holds the key
+      # that decrypts its saved settings.
+      - gluarr-keys:/keys
+
+# secrets:
+#   sonarr_key:
+#     file: ./secrets/sonarr_key
+#   radarr_key:
+#     file: ./secrets/radarr_key
+#   prowlarr_key:
+#     file: ./secrets/prowlarr_key
+#   queue_goblin_read_token:
+#     file: ./secrets/queue_goblin_read_token
+#   queue_goblin_master_key:
+#     file: ./secrets/queue_goblin_master_key
+
+volumes:
+  gluarr-data: {}
+  gluarr-keys: {}

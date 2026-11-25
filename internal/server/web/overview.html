@@ -1,0 +1,92 @@
+{{define "content"}}{{/* The Overview (roadmap 2.1, view_overview.go): the verdict and its
+     counts, the line, "Needs you" by place, what is downloading, the
+     disks, setup while a step is left, then the notes and recovered links
+     folded. Coming up's warning (D15, counted nowhere) is a quiet row at
+     the end of the Library's section, else of Storage, else a box of its
+     own. Every count is its place's badge (placeCounts). */}}{{$v := overviewView .}}
+{{if $v.FirstRun}}
+<header class="pagehead"><div><h1>Connect your first app</h1><p class="summary">{{if fixitOn}}Add Sonarr, Radarr or Prowlarr first. Queue Goblin changes them only when you confirm a fix-it button.{{else}}Add Sonarr, Radarr or Prowlarr, then your download clients and the rest. Queue Goblin only reads them.{{end}}</p>
+  <p><a class="btn" href="/settings">Open Settings</a></p></div></header>
+{{template "fixit-line" $}}
+{{template "ov-needs" $v.Places}}
+{{else if not $v.Ready}}
+<header class="pagehead"><div><h1>Looking at your stack</h1></div></header>
+<section class="section" aria-label="First check"><p class="empty"><span class="i i-clock" aria-hidden="true"></span><strong>First check running</strong> <span class="cell-sub">This page fills in when it ends</span></p></section>
+{{else}}
+<header class="pagehead">
+  <div><h1>{{$v.Verdict}}</h1>{{with $v.Chips}}
+    <p class="summary">{{range .}}<span class="chip {{.Class}}"><span class="i" aria-hidden="true"></span>{{.Text}}</span> {{end}}</p>{{end}}</div>
+  {{template "refresh" $}}
+</header>
+<section class="section ov" aria-label="The path a download takes"><ol class="line">{{range $v.Line}}
+  <li class="stop {{pill .Status}} track-{{pill .Track}}"><a href="{{.Href}}"><span class="i node" aria-hidden="true"></span><span class="name">{{.Name}}</span>{{with .Detail}}<span class="detail">{{.}}</span>{{end}}{{if eq (pill .Status) "ok"}}<span class="sr">: OK</span>{{else}}<b>{{label .Status}}</b>{{end}}</a></li>{{end}}
+</ol></section>
+{{template "fixit-line" $}}
+{{template "ov-needs" $v.Places}}
+{{with $v.ComingUp}}<section class="section ov" aria-label="Coming up">{{template "ov-risk" .}}</section>{{end}}
+{{if or $v.Moving $v.Storage}}<div class="split">{{with $v.Moving}}
+<section class="section ov" aria-labelledby="s-now">
+  <header class="section-head"><h2 id="s-now">Now downloading</h2><span class="n">{{.N}}</span><span class="tools"><a href="/downloads">All downloads</a></span></header>
+  <ul class="list">{{range .Cells}}
+    <li class="cell dl info s-downloading"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-meter">{{if ge .Meter 0}}<progress max="100" value="{{.Meter}}" aria-hidden="true"></progress>{{end}}<span class="cell-sub">{{.Facts}}</span></span></span></li>{{end}}
+  </ul>
+</section>{{end}}{{with $v.Storage}}
+<section class="section ov ends" aria-labelledby="s-storage">
+  <header class="section-head"><h2 id="s-storage">Storage</h2><span class="n">{{.N}}</span><span class="tools"><a href="/library">Library</a></span></header>
+  <ul class="list">{{$lead := .Leads}}{{range .Cells}}
+    <li class="cell {{.Class}}">{{if $lead}}<span class="i lead" aria-hidden="true"></span>{{end}}<span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-meter">{{if .Meter}}<meter value="{{printf "%.3f" .Used}}" aria-label="Space used"></meter>{{end}}<span class="cell-sub">{{.Facts}}</span></span></span>{{if .Word}}<span class="cell-end">{{template "chip" .Class}}</span>{{end}}</li>{{end}}
+  </ul>{{with .Risk}}
+  {{template "ov-risk" .}}{{end}}
+</section>{{end}}
+</div>{{end}}
+{{with $v.Setup}}
+<section class="section ov" aria-labelledby="s-setup">
+  <header class="section-head"><h2 id="s-setup">Setup</h2><span class="n">{{.Progress}}</span></header>
+  {{if .Fold}}<details class="fold"><summary>Steps · {{.Steps}}</summary><ul class="list">{{template "ov-next" .}}{{template "ov-rest" .}}
+  </ul></details>{{else}}<ul class="list">{{template "ov-next" .}}
+  </ul>
+  {{if or .Rest .Done}}<details class="fold"><summary>Other steps · {{.Others}}</summary><ul class="list">{{template "ov-rest" .}}
+  </ul></details>{{end}}{{end}}
+</section>{{end}}
+{{if or $v.Notes $v.Recovered}}
+<section class="section ov" aria-label="Notes and recovered links">{{with $v.Notes}}
+  <details class="fold"><summary>Notes · {{len .}}</summary><ul class="list">{{range .}}
+    <li>{{template "ov-cell" .}}</li>{{end}}
+  </ul></details>{{end}}{{with $v.Recovered}}
+  <details class="fold"><summary>Recovered · {{len .}}</summary><ul class="list">{{range .}}
+    <li>{{template "ov-cell" .}}</li>{{end}}
+  </ul></details>{{end}}
+</section>{{end}}
+{{end}}
+{{if not $v.Ready}}{{if not $v.FirstRun}}{{template "ov-needs" $v.Places}}{{end}}{{end}}
+{{if $v.CanSnooze}}<p><a href="/snoozes">{{if $v.Snoozed}}{{$v.Snoozed}} snoozed{{else}}Snoozes{{end}}</a></p>{{end}}
+{{end}}
+{{/* "Needs you": a section per place, worst first, three cells each; the
+     count is the place's badge, and "N more" leads to the page of the
+     first one left out. */}}
+{{define "ov-needs"}}{{with .}}<div class="needs ov ends"><h2>Needs you</h2>{{range .}}
+<section class="section place" aria-labelledby="n-{{.ID}}">
+  <header class="section-head"><h3 id="n-{{.ID}}">{{.Name}}</h3><span class="n">{{.N}}</span>{{if .More}}<span class="tools"><a href="{{.MoreHref}}">{{.More}} more</a></span>{{end}}</header>
+  <ul class="list">{{range .Cells}}
+    <li>{{template "ov-cell" .}}{{with .SnoozeHref}}<div class="tools"><a class="btn ghost small" href="{{.}}">Snooze</a></div>{{end}}</li>{{end}}
+  </ul>{{with .Risk}}
+  {{template "ov-risk" .}}{{end}}
+</section>{{end}}
+</div>{{end}}{{end}}
+{{/* Coming up's warning (D15): a row with its shape, the whole row a link. */}}
+{{define "ov-risk"}}<a class="empty warn" href="{{.Href}}"><span class="i" aria-hidden="true"></span>{{.Text}}</a>{{end}}
+{{define "ov-cell"}}<a href="{{.Href}}" class="cell {{.Class}}"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span>{{if or .Facts .Since}}<span class="cell-sub">{{.Facts}}{{with .Since}}{{if $.Facts}} · {{end}}<span class="since">since {{.}}</span>{{end}}</span>{{end}}</span>{{if .Word}}<span class="cell-end">{{template "chip" .Class}}</span>{{end}}</a>{{end}}
+{{/* Setup's next step (and "Add Prowlarr"), then the other steps. */}}
+{{define "ov-next"}}{{range .Next}}
+    <li>{{template "ov-step" .}}</li>{{end}}{{with .Prowlarr}}
+    <li><a href="{{.Href}}" class="cell step"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Facts}}</span></span></a></li>{{end}}{{end}}
+{{define "ov-rest"}}{{range .Rest}}
+    <li>{{template "ov-step" .}}</li>{{end}}{{range .Done}}
+    <li class="cell ok"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span></span></li>{{end}}{{end}}
+{{define "ov-step"}}<a href="{{.Href}}" class="cell step"><span class="i lead" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Line}}</span></span></a>{{end}}
+{{/* S3: the standing line while fix-it buttons are on and can work here,
+     above "Needs you" and not counted in it; when they cannot, the counted
+     warning under "Needs you" (fixitAttention) takes its place.
+     Tightened (roadmap 5.5): the switch and its verbs; the footer says what
+     every change needs. */}}
+{{define "fixit-line"}}{{with fixit .}}{{if .CanAct}}<p class="notice fixit"><strong>Fix-it buttons on:</strong>{{range .Verbs}} <span class="tag">{{.Plain}}</span>{{end}}</p>{{end}}{{end}}{{end}}

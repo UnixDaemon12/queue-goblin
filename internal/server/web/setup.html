@@ -1,0 +1,20 @@
+{{define "content"}}
+<section class="card auth">
+  <h1><img src="{{asset "icon.svg"}}" alt="" width="28" height="28"> Set up Queue Goblin</h1>
+  <form method="post" action="/setup">
+    <input type="hidden" name="form" value="{{.Data}}">
+    <label for="code">Setup code</label>
+    <p class="help" id="code-help">From the server log or <code>queue-goblin setup-code</code>.</p>
+    <input id="code" name="code" autocomplete="off" required autofocus maxlength="64" spellcheck="false" aria-describedby="code-help">
+    <details class="fold"><summary>About the code</summary>
+      <p>Queue Goblin prints a new code every hour; use the newest. Only someone who can read its log, or the server, can finish setup.</p>
+    </details>
+    <label for="password">Admin password</label>
+    <p class="help" id="password-help">At least 12 characters. A few random words work well.</p>
+    <input id="password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="1024" aria-describedby="password-help">
+    <label for="confirm">Password again</label>
+    <input id="confirm" name="confirm" type="password" autocomplete="new-password" required minlength="12" maxlength="1024">
+    <button type="submit">Save and sign in</button>
+  </form>
+</section>
+{{end}}

@@ -1,0 +1,56 @@
+# Queue Goblin from the published image, for Portainer, Dockhand or any Compose
+# tool that deploys a stack. See docs/install-platforms.md.
+#
+# Default: the official :latest release image. Optional QUEUE_GOBLIN_IMAGE_REF
+# suffix: :1.2.3 or @sha256:<verified digest>. No automatic host updates.
+# Optional variables, set in your tool's variables or environment panel:
+#   QUEUE_GOBLIN_ALLOW_HTTP=1             sign in over plain http://<host>:8484
+#                                   (only on a network you trust)
+#   QUEUE_GOBLIN_TRUSTED_PROXIES=<addr>   your reverse proxy's address, when it
+#                                   serves Queue Goblin over HTTPS. Queue Goblin's log
+#                                   names it after your first visit.
+
+services:
+  queue-goblin:
+    image: ghcr.io/unixdaemon12/queue-goblin${QUEUE_GOBLIN_IMAGE_REF:-:latest}
+    restart: unless-stopped
+    read_only: true
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    # Equal to mem_limit: no swap on top of the memory budget.
+    memswap_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    # Lets the last check and alert finish on stop.
+    stop_grace_period: 40s
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+      # The admin socket for `docker exec -it <container> queue-goblin pairs`:
+      # private to the container's user, in memory, never in a volume.
+      # If you change user: above, set uid= and gid= here to match.
+      - /run/queue-goblin:size=1m,mode=0700,uid=65532,gid=65532,noexec,nosuid,nodev
+    ports:
+      # Loopback only. Use a host reverse proxy with TLS.
+      - "127.0.0.1:8484:8484"
+    environment:
+      # rename-compat: begin
+      # The GLUARR_ names, from before the rename, work until 1.2.
+      QUEUE_GOBLIN_ALLOW_HTTP: ${QUEUE_GOBLIN_ALLOW_HTTP:-${GLUARR_ALLOW_HTTP:-0}}
+      QUEUE_GOBLIN_TRUSTED_PROXIES: ${QUEUE_GOBLIN_TRUSTED_PROXIES:-${GLUARR_TRUSTED_PROXIES:-}}
+      # rename-compat: end
+      TZ: ${TZ:-Etc/UTC}
+      GOMEMLIMIT: 100MiB
+    volumes:
+      # Docker volumes, not host folders: they keep Queue Goblin's own 0700
+      # permissions, and Queue Goblin refuses a master key other users can read.
+      - gluarr-data:/data
+      # The master key, apart from the data, so a backup of gluarr-data
+      # never holds the key that decrypts its saved settings.
+      - gluarr-keys:/keys
+
+volumes:
+  gluarr-data: {}
+  gluarr-keys: {}

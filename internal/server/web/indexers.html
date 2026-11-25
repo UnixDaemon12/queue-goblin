@@ -1,0 +1,66 @@
+{{define "content"}}
+{{/* The Indexers page (roadmap 2.9, view_indexers.go): Prowlarr's
+     scoreboard, problems first and the fine rows folded under them; a
+     table from 641px, a cell per indexer on phones (the page's block in
+     style.css). No indexers is a Failing card; an indexer list Queue Goblin
+     could not read is Unknown. */}}
+{{$v := ixBoard .}}
+<header class="pagehead">
+  <div>
+    <h1 class="sr">Indexers</h1>
+    {{if or $v.Total $v.Need.Total}}<p class="summary">{{if $v.Calm}}<span class="facts">All good · {{template "ixfacts" $v}}</span>{{else}}{{with $v.Need.Fail}}<span class="chip fail"><span class="i" aria-hidden="true"></span>{{.}} failing</span> {{end}}{{with $v.Need.Warn}}<span class="chip warn"><span class="i" aria-hidden="true"></span>{{.}} {{word . "needs" "need"}} attention</span> {{end}}{{with $v.Need.Unknown}}<span class="chip unknown"><span class="i" aria-hidden="true"></span>{{.}} unknown</span> {{end}}<span class="facts">{{template "ixfacts" $v}}</span>{{end}}</p>{{end}}
+  </div>
+  {{template "refresh" .}}
+</header>
+{{if not .Snapshot}}<p class="muted">The first check is still running.</p>
+{{else if $v.Read}}
+{{if or $v.Notes $v.None}}<section class="section flat" aria-label="Problems">
+  {{if $v.None}}<article class="card problem fail">
+    <header class="card-head"><h3>No indexers</h3> {{template "chip" "fail"}}</header>
+    <p class="cell-sub">{{$v.Apps}} cannot find anything</p>
+    <details class="fold"><summary>How to fix</summary><p>Add indexers in Prowlarr, under Indexers. Prowlarr syncs them to {{$v.Apps}}.</p></details>
+    <footer class="card-foot">{{with $v.Href}}<a class="go" href="{{.}}">Open Prowlarr settings<span class="i i-chevron-right" aria-hidden="true"></span></a> {{end}}{{template "recheck" $.CSRF}}</footer>
+  </article>{{end}}
+  {{with $v.Notes}}<article class="card problem unknown">
+    <header class="card-head"><h3>{{if $v.Total}}Scoreboard incomplete{{else}}Indexers unknown{{end}}</h3> {{template "chip" "unknown"}}</header>
+    <p class="cell-sub">{{$v.NotesLine}}</p>
+    <details class="fold"><summary>Why</summary>{{range .}}
+      <p>{{.}}</p>{{end}}</details>
+  </article>{{end}}
+</section>{{end}}
+{{if $v.Total}}
+<section class="section" aria-labelledby="s-board">
+  <header class="section-head"><h2 id="s-board">Scoreboard</h2> <span class="n">{{$v.Total}}</span>{{range $v.Rows}}{{if eq .Status "fail"}} {{template "recheck" $.CSRF}}{{end}}{{break}}{{end}}</header>
+  {{template "ixtable" $v.Rows}}
+  {{with $v.Fine}}<details class="fold ix-fold"><summary>Fine · {{len .}}</summary>
+  {{template "ixtable" .}}
+  </details>{{end}}
+</section>
+{{end}}
+{{else if $v.Prowlarr}}
+<section class="section flat" aria-label="Problems"><article class="card problem unknown">
+  <header class="card-head"><h3>No scoreboard</h3> {{template "chip" "unknown"}}</header>
+  <p class="cell-sub">Queue Goblin could not read Prowlarr's statistics</p>
+  <footer class="card-foot"><a class="go" href="/links">Open Links<span class="i i-chevron-right" aria-hidden="true"></span></a></footer>
+</article></section>
+{{else}}
+<section class="section">{{if $v.Href}}<ul class="list"><li><a class="cell" href="{{$v.Href}}"><span class="i lead i-gear" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Add Prowlarr</span> <span class="cell-sub">For the scoreboard</span></span></a></li></ul>{{else}}<ul class="list"><li class="cell"><span class="i lead i-gear" aria-hidden="true"></span><span class="cell-main"><span class="cell-title">Add Prowlarr</span> <span class="cell-sub">Set QUEUE_GOBLIN_PROWLARR_URL and QUEUE_GOBLIN_PROWLARR_API_KEY_FILE</span></span></li></ul>{{end}}</section>
+{{end}}
+{{end}}
+
+{{define "ixfacts"}}{{.Total}} {{word .Total "indexer" "indexers"}} · {{num .Grabs}} {{word .Grabs "grab" "grabs"}} in {{.Days}} {{word .Days "day" "days"}}{{end}}
+
+{{/* One scoreboard table: a group's heading row over the rows that share
+     its cause, then each indexer; the share says of what on a phone, and a
+     missing response time is left out there. */}}
+{{define "ixtable"}}<table class="data ix" role="table">
+    <thead role="rowgroup"><tr role="row"><th role="columnheader">Share</th> <th role="columnheader">Indexer</th> <th class="num" role="columnheader">Grabs</th> <th class="num" role="columnheader">Failed</th> <th class="num" role="columnheader">Response</th></tr></thead>
+    <tbody role="rowgroup">{{range .}}{{if .Group}}
+<tr role="row" class="ix-group {{.Status}}"><td role="cell" colspan="5">{{.Group}} · {{.GroupN}} indexers</td></tr>{{end}}
+<tr role="row" class="{{.Status}}"><td role="cell" class="share nowrap" data-unit="of grabs"><meter min="0" max="1" value="{{.Share}}"></meter> {{.Percent}}</td> <td role="cell" class="ix-who"><strong class="ix-name">{{.Name}}</strong>{{if ne .Status "ok"}} {{template "chip" .Status}}{{end}}{{with .Line}} <span class="cell-sub">{{.}}</span>{{end}}{{with .More}}<details class="fold"><summary>{{if eq (len .) 1}}Why{{else}}{{len .}} notes{{end}}</summary>{{range .}} <p>{{.}}</p>{{end}}</details>{{end}}{{if .Links}} <a href="/links">See Links</a>{{end}}</td> <td role="cell" class="num" data-unit="grabs">{{num .Grabs}}</td> <td role="cell" class="num" data-unit="failed">{{.Failed}}</td> {{with .Response}}<td role="cell" class="num">{{.}}</td>{{else}}<td role="cell" class="num none"><span class="sr">No response time</span></td>{{end}}</tr>{{end}}
+    </tbody>
+  </table>{{end}}
+{{/* "Check all again" (actions spec 3.4, D12): the page's one recheck
+     form, the same markup on every page but its back (one shared partial
+     can replace them all). */}}
+{{define "recheck"}}<form class="tools refresh" method="post" action="/refresh"><input type="hidden" name="csrf" value="{{.}}"><input type="hidden" name="back" value="/indexers"><button class="btn ghost small">Check all again</button></form>{{end}}
