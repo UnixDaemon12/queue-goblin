@@ -17,6 +17,7 @@ import (
 	"github.com/UnixDaemon12/queue-goblin/internal/action"
 	"github.com/UnixDaemon12/queue-goblin/internal/arr"
 	"github.com/UnixDaemon12/queue-goblin/internal/audit"
+	"github.com/UnixDaemon12/queue-goblin/internal/library"
 	"github.com/UnixDaemon12/queue-goblin/internal/paths"
 	"github.com/UnixDaemon12/queue-goblin/internal/redact"
 	"github.com/UnixDaemon12/queue-goblin/internal/server"
@@ -155,7 +156,7 @@ func importPlanFor(ctx context.Context, reader *arr.Client, target action.Target
 	if !eligible {
 		return refuse("No finished downloads with a usable folder mapping remain. Nothing was sent.")
 	}
-	p.Item = fmt.Sprintf("%d finished items listed", listed)
+	p.Item = library.Plural(listed, "finished item", "finished items") + " listed"
 	return p, nil
 }
 

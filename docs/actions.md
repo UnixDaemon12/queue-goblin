@@ -25,7 +25,11 @@ Set `QUEUE_GOBLIN_ACTIONS` in the environment to the actions you want, as a comm
   inside a word stops Queue Goblin from starting. The error names the item's place, never its text.
 - `QUEUE_GOBLIN_ACTIONS_SEARCH_BUDGET` sets how many searches an hour the actions may start: 1 to 60,
   20 when unset. A typo stops the start, even while `search` is off.
-- Both are read from the environment only. Settings in the web UI refuse them.
+- `QUEUE_GOBLIN_ACTIONS_PRERELEASE=sonarr5` also gives buttons to the one Sonarr 5 prerelease build
+  checked in the lab (see Versions). Unset or empty is off. Any other value stops the start, even
+  while actions are off. It turns no action on, and changes nothing for the read token, the API or
+  paired tools.
+- All three are read from the environment only. Settings in the web UI refuse them.
 - `QUEUE_GOBLIN_UI_LOCKDOWN=1` locks every action whatever `QUEUE_GOBLIN_ACTIONS` says: Queue Goblin builds no
   writer, makes none of the reads that serve only actions, and every page shows one line instead
   of the buttons.
@@ -49,7 +53,8 @@ one line, such as "Queue Goblin's fix-it buttons support Sonarr 4; this Sonarr r
 | App | Buttons |
 |---|---|
 | Sonarr 4 | yes (checked on 4.0.20) |
-| Sonarr 5 | no: every Sonarr 5 build so far is a prerelease; it opens after a stable release is checked |
+| Sonarr 5.0.0.3041 (prerelease) | only with `QUEUE_GOBLIN_ACTIONS_PRERELEASE=sonarr5` (checked on 5.0.0.3041) |
+| Any other Sonarr 5 build | no: every Sonarr 5 build so far is a prerelease |
 | Radarr 6 | yes (checked on 6.4.4) |
 | Radarr 7.0.3, build 10918 or later | yes (checked on 7.0.3.10918) |
 | Radarr 7.0.0 to 7.0.2, 7.0.3 before build 10918, 7.0.4 or later, 8 or later, 5 or earlier | no |
@@ -57,7 +62,10 @@ one line, such as "Queue Goblin's fix-it buttons support Sonarr 4; this Sonarr r
 | Seerr 4 or later, before 3.5, Overseerr, Jellyseerr, development builds | no |
 
 A range opens only after Queue Goblin's reads and writes are checked in a test lab against a stable
-release inside it. A prerelease never opens a range.
+release inside it. A prerelease never opens a range by default. The prerelease opt-in opens only
+the exact build that was checked, and every page with its buttons (Stuck and the confirmation
+page) says "Sonarr 5.0.0.3041 is a prerelease: its fix-it buttons are on by the prerelease opt-in".
+A Sonarr 5 update to any other build gets no button until that build is checked.
 
 A version that cannot be read, or reads as anything but plain numbers, gets no button. Queue Goblin reads
 the version again when you open the confirmation page and again when you confirm: an app updated

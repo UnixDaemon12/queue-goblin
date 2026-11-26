@@ -6,6 +6,7 @@
 </header>
 {{if $fix.On}}
 {{with $fix.Blocked}}<p class="notice fixit">{{.}}</p>{{end}}
+{{with $fix.Note "sonarr"}}<p class="notice fixit">{{.}}</p>{{end}}{{with $fix.Note "radarr"}}<p class="notice fixit">{{.}}</p>{{end}}
 {{with $fix.StuckImports}}<section class="section" aria-labelledby="s-recheck">
   <header class="section-head"><h2 id="s-recheck">Re-check imports</h2></header>
   <form method="post" action="/actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="step" value="preview"><input type="hidden" name="do" value="import"><input type="hidden" name="what" value="imports"><input type="hidden" name="from" value="/stuck">

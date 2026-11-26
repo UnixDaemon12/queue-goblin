@@ -84,6 +84,14 @@ type ActionGate interface {
 	GateLine(snap *Snapshot, app action.App) string
 }
 
+// ActionNotes is what an actions backend may also implement: a short note
+// for an app whose version gets fix-it buttons only by an opt-in, such as
+// the prerelease opt-in (QUEUE_GOBLIN_ACTIONS_PRERELEASE), or "" for none. The
+// pages that hold the app's buttons show it (fixitView.Note).
+type ActionNotes interface {
+	GateNote(snap *Snapshot, app action.App) string
+}
+
 // ActionRefusals is what an actions backend may also implement (S16): the
 // server reports there each run refused after its ticket was found, so the
 // action log's refused file (actions-refused.jsonl) records it: a wrong
@@ -980,6 +988,17 @@ func (v *fixitView) Gate(app string) string {
 		return ""
 	}
 	return g.GateLine(v.snap, a)
+}
+
+// Note is the backend's opt-in note for app (ActionNotes), "" when it has
+// none, the backend does not say, or the buttons cannot work here.
+func (v *fixitView) Note(app string) string {
+	a, ok := action.ParseApp(app)
+	n, isNotes := v.s.deps.Actions.(ActionNotes)
+	if !v.CanAct() || !ok || !isNotes {
+		return ""
+	}
+	return n.GateNote(v.snap, a)
 }
 
 // Offered reports whether the target tuple is offered in this look: the

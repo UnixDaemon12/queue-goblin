@@ -172,7 +172,7 @@ func (s *Store) Save() {
 	if err != nil {
 		return
 	}
-	tmp, err := os.CreateTemp(s.dir, ".samples-*")
+	tmp, err := os.CreateTemp(s.dir, TempPattern)
 	if err != nil {
 		s.logf("warn", "forecast: cannot save samples: %v", err)
 		return
@@ -291,3 +291,8 @@ func fit(v []Sample, free int64, now time.Time) Result {
 	}
 	return r
 }
+
+// TempPattern names Save's temporary file (an os.CreateTemp pattern),
+// beside the file it replaces in the data directory. One left by a stop
+// mid-write is removed at the next start (cmd/queue-goblin staletemp.go).
+const TempPattern = ".samples-*"

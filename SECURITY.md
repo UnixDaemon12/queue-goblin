@@ -183,8 +183,9 @@ Queue Goblin is read-only by default.
 
 Actions run only on app versions checked in a test lab against a stable
 release: Sonarr 4, Radarr 6, Radarr 7.0.3 (build 10918 or later) and
-Seerr 3.5. A prerelease never opens a version, so Sonarr 5 has no
-actions yet.
+Seerr 3.5. A prerelease never opens a version by itself. Sonarr 5
+5.0.0.3041, a prerelease checked in the same way, gets actions only when
+`QUEUE_GOBLIN_ACTIONS_PRERELEASE=sonarr5` is set in the environment.
 
 `search` is accepted in the setting but does nothing in this version.
 Every other request (any other command, setting or app) is refused before
@@ -212,8 +213,9 @@ it is built. Details: [docs/actions.md](docs/actions.md).
 
 ## Support bundle and demo
 
-- The support bundle (Settings > Support) is for admins only and built
-  from a fixed list of fields: versions, counts, check results and the
+- The support bundle (Settings > Support > Preview a support summary >
+  Download support bundle) is for admins only and built from a fixed list
+  of fields: versions, counts, check results and the
   names of settings that are set. It never holds keys, host names,
   addresses, paths, titles or snooze reasons, and is never cached.
 - `queue-goblin demo` listens on the loopback address only and refuses any

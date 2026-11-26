@@ -1,13 +1,19 @@
 # Queue Goblin container image: a static binary on distroless, as a non-root user,
 # meant to run with a read-only root filesystem (see compose.yaml).
 #
-#   docker build -t queue-goblin:local --build-arg VERSION=$(git describe --always) .
+#   docker build -t queue-goblin:local --build-arg VERSION=$(git describe --always) \
+#     --build-arg COMMIT=$(git rev-parse HEAD) .
 #   docker buildx build --platform linux/amd64,linux/arm64 .
+#
+# COMMIT is the source commit (the build context has no .git for Go to
+# stamp); `queue-goblin version` and the support bundle report it. Without
+# it they say unknown.
 #
 # Reproducible (same commit, same bytes): set SOURCE_DATE_EPOCH to the commit
 # time and write with rewrite-timestamp, to a file rather than the image store:
 #   SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) docker buildx build \
-#     --platform linux/amd64 --build-arg VERSION=1.0.0 --build-arg SOURCE_DATE_EPOCH \
+#     --platform linux/amd64 --build-arg VERSION=1.0.0 --build-arg COMMIT=$(git rev-parse HEAD) \
+#     --build-arg SOURCE_DATE_EPOCH \
 #     --output type=docker,dest=queue-goblin.tar,rewrite-timestamp=true .
 #
 # The Go stage runs on the building machine's own platform and cross-compiles
@@ -23,13 +29,14 @@
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 ARG TARGETOS TARGETARCH
 ARG VERSION=dev
+ARG COMMIT=unknown
 WORKDIR /src
 COPY go.mod ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOFLAGS=-trimpath \
-    go build -ldflags "-s -w -X main.version=${VERSION}" -o /out/queue-goblin ./cmd/queue-goblin \
+    go build -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o /out/queue-goblin ./cmd/queue-goblin \
  && mkdir -m 0700 /out/data /out/keys
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931

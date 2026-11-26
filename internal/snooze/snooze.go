@@ -660,7 +660,7 @@ var rename = os.Rename
 // is untouched.
 func writeAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, ".snoozes-*.tmp")
+	f, err := os.CreateTemp(dir, TempPattern)
 	if err != nil {
 		return errSave
 	}
@@ -688,3 +688,8 @@ func writeAtomic(path string, data []byte) error {
 	}
 	return nil
 }
+
+// TempPattern names writeAtomic's temporary file (an os.CreateTemp pattern),
+// beside the file it replaces in the data directory. One left by a stop
+// mid-write is removed at the next start (cmd/queue-goblin staletemp.go).
+const TempPattern = ".snoozes-*.tmp"

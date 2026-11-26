@@ -9,6 +9,7 @@ package journey
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -876,9 +877,20 @@ func server(ctx context.Context, in Input, apps map[string]Apps) *Server {
 	}
 	wg.Wait()
 	sort.Slice(results, func(a, b int) bool { return results[a].svc < results[b].svc })
+	// H25: when more than one app does not tell the server, one sentence
+	// names them all, ahead of each app's own: the Overview and a short
+	// summary show the first sentence only.
+	var silent []string
+	firstSilent := -1
 	for _, r := range results {
 		if c := connectCheck(appTitle(r.svc), name, r.conns, r.cerr); c.Status != "" {
 			s.Connects = append(s.Connects, Connect{App: r.svc, Status: c.Status, Text: c.Text})
+			if c.Status == Warn || c.Status == Fail {
+				if firstSilent < 0 {
+					firstSilent = len(notes)
+				}
+				silent = append(silent, appTitle(r.svc))
+			}
 			if c.Status != OK {
 				add(c.Status, c.Text)
 			}
@@ -895,6 +907,10 @@ func server(ctx context.Context, in Input, apps map[string]Apps) *Server {
 			add(Info, fmt.Sprintf("%s has files for %s; %s shows %s. A library scan may be behind, or %s cannot read some folders.",
 				appTitle(r.svc), library.Plural(c.InApp, singular(c.What), c.What), name, library.Plural(c.Server, singular(c.What), c.What), name))
 		}
+	}
+	if len(silent) > 1 {
+		lead := fmt.Sprintf("%s do not tell %s when they import.", strings.Join(silent, " and "), name)
+		notes = slices.Insert(notes, firstSilent, lead)
 	}
 	if len(notes) == 0 {
 		s.Summary = fmt.Sprintf("%s %s is up, with %s and %s.", name, j.Version, library.Plural(j.Movies, "movie", "movies"), library.Plural(j.Episodes, "episode", "episodes"))

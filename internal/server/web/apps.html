@@ -95,11 +95,11 @@
   </details>
 </section>
 {{end}}
-{{$timing := appsScanTiming .}}{{if $timing.Duration}}{{$calls := appsCalls .}}
+{{$timing := appsScanTiming .}}{{if $timing.Duration}}{{$calls := appsCalls .}}{{/* Memory shows beside the call lines (H05): a page with no app to call stays inside its 5,000-byte budget. */}}
 {{range $calls.Slow}}<p class="notice">{{.}}</p>{{end}}
 <details class="fold" id="scan-timing">
   <summary>Diagnostics</summary>
-  <dl class="facts"><dt>{{if $timing.Stale}}Older scan time{{else}}Latest scan time{{end}}</dt><dd>{{$timing.Duration}}</dd>{{with $timing.Previous}}<dt>Previous scan</dt><dd>{{.}}</dd>{{end}}</dl>
+  <dl class="facts"><dt>{{if $timing.Stale}}Older scan time{{else}}Latest scan time{{end}}</dt><dd>{{$timing.Duration}}</dd>{{with $timing.Previous}}<dt>Previous scan</dt><dd>{{.}}</dd>{{end}}{{if $calls.Lines}}<dt>Memory</dt><dd>{{appsMemory}}</dd>{{end}}</dl>
   {{$a := .ServarrReadAttempts}}{{if or $a.Sonarr.Count $a.Radarr.Count $a.Prowlarr.Count}}
   <p>{{if $timing.Stale}}Older scan{{else}}Latest scan{{end}}: Servarr API read attempts, not app health.{{with $a.Sonarr}}{{if .Count}}<br>Sonarr: {{if .AtLeast}}At least {{end}}{{.Count}}{{end}}{{end}}{{with $a.Radarr}}{{if .Count}}<br>Radarr: {{if .AtLeast}}At least {{end}}{{.Count}}{{end}}{{end}}{{with $a.Prowlarr}}{{if .Count}}<br>Prowlarr: {{if .AtLeast}}At least {{end}}{{.Count}}{{end}}{{end}}</p>
   {{else}}<p>Queue Goblin measures the whole scan, not an individual app.</p>{{end}}

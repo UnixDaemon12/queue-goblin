@@ -247,6 +247,12 @@ func (s *Server) pairedData(wrong string) pairedView {
 		if v.Off == "" {
 			v.Off = "Pairing is off."
 		}
+		// H14: alerts the journal kept from before (pairing on then)
+		// still show here with Dismiss, as on the Overview, so none is
+		// stuck there unseen for 7 days.
+		if s.deps.SuiteLog != nil {
+			v.Needs = pairNeedsOf(s.deps.SuiteLog.Needs())
+		}
 		return v
 	}
 	v.Off = ""
@@ -297,6 +303,12 @@ func (s *Server) pairedWrite(w http.ResponseWriter, r *http.Request, v viewer, w
 	if !s.suiteOn(w, r) {
 		return
 	}
+	s.pairedConfirm(w, r, v, wrong, do)
+}
+
+// pairedConfirm is pairedWrite past its pairing-on check: the password,
+// then do (its provider nil when pairing is off).
+func (s *Server) pairedConfirm(w http.ResponseWriter, r *http.Request, v viewer, wrong string, do func(p *provider.Provider) (string, error)) {
 	fail := func(status int, msg string) {
 		mark := ""
 		if status == http.StatusUnauthorized {
@@ -411,8 +423,13 @@ type pendingCell struct {
 }
 
 // pairingNever is what a paired tool never sees from Queue Goblin, whatever it
-// is granted (pairing 3.7, 8).
-var pairingNever = []string{"App keys and passwords", "Queue Goblin's own password and master key", "Release titles and file paths"}
+// is granted (pairing 3.7, 8). It words the never_returns tokens of every
+// bundle this version offers (homelab/1 vocab/views.json: graph's
+// title-kind, download-kind and keys; events' titles, release-names,
+// paths, indexers and free-text).
+var pairingNever = []string{"App keys and passwords", "Queue Goblin's own password and master key",
+	"Media and release titles, downloads and file paths", "Indexers and trackers: their names, sites and addresses",
+	"Free text: problems are sent as fixed codes only"}
 
 func (s *Server) pairingData(r *http.Request, shown *provider.Opened, wrong, what string) pairingView {
 	v := pairingView{Off: s.deps.SuiteOff, Never: pairingNever, Wrong: wrong, WrongWhat: what}

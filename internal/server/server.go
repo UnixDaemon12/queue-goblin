@@ -78,6 +78,10 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	Lockdown       bool // disables security-sensitive UI actions (password change)
 	Version        string
+	// Commit is the source commit given at build time (-ldflags, from
+	// the image's and the installer's build); "" or "unknown" when none
+	// was, and the support bundle then reads the toolchain's stamp.
+	Commit string
 	// MetricLabels says whether /metrics shows paths, indexer names and other
 	// names, or IDs in their place; the zero value is minimal (IDs).
 	MetricLabels MetricLabels

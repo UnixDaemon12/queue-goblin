@@ -167,7 +167,7 @@ func SaveState(dir string, st State) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".digest-state-*")
+	tmp, err := os.CreateTemp(dir, TempPattern)
 	if err != nil {
 		return fmt.Errorf("cannot save %s: %w", StateFile, err)
 	}
@@ -298,3 +298,8 @@ func ReadEvents(dir string) ([]journal.Event, error) {
 	}
 	return journal.Bound(out), nil
 }
+
+// TempPattern names SaveState's temporary file (an os.CreateTemp pattern),
+// beside the file it replaces in the data directory. One left by a stop
+// mid-write is removed at the next start (cmd/queue-goblin staletemp.go).
+const TempPattern = ".digest-state-*"

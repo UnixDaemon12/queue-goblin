@@ -380,7 +380,7 @@ func WriteFileAtomic(path string, data []byte) error {
 // writeTemp writes data to a new temporary file in dir with mode 0600,
 // flushed and closed, and returns its name.
 func writeTemp(dir string, data []byte) (string, error) {
-	f, err := os.CreateTemp(dir, ".tmp-*")
+	f, err := os.CreateTemp(dir, TempPattern)
 	if err != nil {
 		return "", errors.New("cannot create a temporary file in the data directory")
 	}
@@ -435,3 +435,8 @@ func digest(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return base64.RawStdEncoding.EncodeToString(sum[:])
 }
+
+// TempPattern names writeTemp's temporary file (an os.CreateTemp pattern),
+// beside the file it replaces in the data directory. One left by a stop
+// mid-write is removed at the next start (cmd/queue-goblin staletemp.go).
+const TempPattern = ".tmp-*"

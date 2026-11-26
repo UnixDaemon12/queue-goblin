@@ -27,7 +27,8 @@ var processStart = time.Now()
 
 // The bundle's reads of the process, in variables for tests: the
 // environment (names only are kept), whether it runs in a container, and
-// the build's commit.
+// the commit the Go toolchain stamped (vcs.revision; none in a build
+// without .git, such as the image's, which passes Config.Commit instead).
 var (
 	supportEnviron   = os.Environ
 	supportContainer = func() bool {
@@ -63,13 +64,23 @@ func snapshotFresh(snap *Snapshot, now time.Time, maxAge time.Duration) bool {
 // bundle's input.
 func (s *Server) supportBundleInput(now time.Time) supportreport.BundleInput {
 	st := readRuntimeStats()
+	commit := s.cfg.Commit
+	if commit == "" || commit == "unknown" {
+		commit = supportCommit()
+	}
 	in := supportreport.BundleInput{
-		Version: s.cfg.Version, Commit: supportCommit(), GoVersion: runtime.Version(),
+		Version: s.cfg.Version, Commit: commit, GoVersion: runtime.Version(),
 		OS: runtime.GOOS, Arch: runtime.GOARCH, Container: supportContainer(),
 		Uptime: time.Since(processStart), DataFormat: datafmt.Current,
 		Runtime:    supportreport.Runtime{HeapInuseBytes: st.heapInuse, MemoryLimitBytes: st.memLimit, Goroutines: st.goroutines},
 		SettingSet: supportreport.EnvSet(renameEnviron(supportEnviron())),
 		ErrorCodes: map[string]int{},
+	}
+	if s.cfg.Demo {
+		// The demo reads no setting (internal/demo), so none is reported
+		// as set from the shell it runs in, and the bundle says demo so a
+		// reader never takes it for a real install's.
+		in.Demo, in.SettingSet = true, nil
 	}
 	if j := s.deps.Journal; j != nil {
 		for _, e := range j.Recent(journal.MaxEvents) {

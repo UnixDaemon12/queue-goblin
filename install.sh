@@ -2061,6 +2061,14 @@ else
 	version=$(git -C "$HERE" describe --always --dirty 2>/dev/null || echo dev)
 fi
 ldflags="-s -w -X main.version=$version"
+# Built from a git checkout (no VERSION file), the commit goes in too, for
+# `queue-goblin version` and the support bundle: only a plain hex id.
+if [ ! -f "$HERE/VERSION" ]; then
+	commit=$(git -C "$HERE" rev-parse HEAD 2>/dev/null || true)
+	if [[ $commit =~ ^[0-9a-f]{7,64}$ ]]; then
+		ldflags="$ldflags -X main.commit=$commit"
+	fi
+fi
 if [ -n "$binary" ]; then
 	[ -f "$binary" ] || die "no such file: $binary"
 	cp -- "$binary" "$tmp/queue-goblin"
@@ -2079,7 +2087,8 @@ else
 fi
 "$tmp/queue-goblin" help >/dev/null 2>&1 ||
 	die "the new program does not run from $tmp: it is for another kind of machine, or that folder does not allow running programs (noexec). For noexec, run this again with TMPDIR set to a folder that allows them and that the queue-goblin user can reach, for example: sudo env TMPDIR=/var/tmp bash $self"
-version=$("$tmp/queue-goblin" version 2>/dev/null || printf '%s' "$version")
+# Only the first line: a build that knows its commit prints it on a second.
+version=$({ "$tmp/queue-goblin" version 2>/dev/null || true; } | head -n 1 | grep . || printf '%s' "$version")
 # Whether this run upgrades an install (a unit, a program or data are
 # here), with another program: judged now, before this run makes folders
 # or sets a password. It then takes a snapshot below.

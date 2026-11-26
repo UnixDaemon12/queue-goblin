@@ -19,8 +19,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
@@ -70,6 +72,9 @@ func call(kind string, req *http.Request, withPath bool, resp *http.Response, er
 		status = resp.StatusCode
 	}
 	stats.Record(kind, status, err, time.Since(start)) // stats.go: counted whether trace lines are on or not
+	if resp != nil && resp.Body != nil && appKind(kind) {
+		resp.Body = &countedBody{ReadCloser: resp.Body, kind: kind} // its bytes count as the connector reads them
+	}
 	f := out.Load()
 	if f == nil {
 		return
@@ -224,4 +229,33 @@ func (r *recorder) Flush() {
 	if f, ok := r.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}
+}
+
+// countedBody counts the bytes read from an answer's body by its kind.
+type countedBody struct {
+	io.ReadCloser
+	kind string
+}
+
+func (b *countedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	stats.AddBytes(b.kind, n)
+	return n, err
+}
+
+// Trace is ctx with a client trace that counts a new connection to kind
+// when a call opens one rather than reusing one (F12). A connector sends
+// its request with it: req.WithContext(calllog.Trace(req.Context(), kind)).
+// It sees nothing of the request.
+func Trace(ctx context.Context, kind string) context.Context {
+	if !appKind(kind) {
+		return ctx
+	}
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			if !info.Reused {
+				stats.AddConn(kind)
+			}
+		},
+	})
 }

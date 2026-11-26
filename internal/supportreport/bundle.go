@@ -139,9 +139,12 @@ type Scan struct {
 type BundleInput struct {
 	Version, Commit, GoVersion, OS, Arch string
 	Container                            bool
-	Uptime                               time.Duration
-	DataFormat                           int
-	Apps                                 []App
+	// Demo says the bundle is from `queue-goblin demo`: invented data,
+	// not an install.
+	Demo       bool
+	Uptime     time.Duration
+	DataFormat int
+	Apps       []App
 	// AppsWithheld says the caller left out every app and finding (a
 	// look too large to project), so a reader can tell it from nothing
 	// set up.
@@ -177,7 +180,7 @@ var SettingNames = func() []string {
 	own := []string{
 		"LISTEN", "DATA_DIR", "TLS_CERT_FILE", "TLS_KEY_FILE", "TRUSTED_PROXIES", "ALLOW_HTTP",
 		"UI_LOCKDOWN", "READ_TOKEN", "READ_TOKEN_FILE", "READ_TOKEN_SCOPE", "MASTER_KEY_FILE",
-		"LOG_LEVEL", "REFRESH", "METRICS_LABELS", "ACTIONS", "ACTIONS_SEARCH_BUDGET",
+		"LOG_LEVEL", "REFRESH", "METRICS_LABELS", "ACTIONS", "ACTIONS_SEARCH_BUDGET", "ACTIONS_PRERELEASE",
 		"JOURNAL_CONFIRM", "DIGEST", "UPCOMING_DAYS", "NOTIFY_KIND", "NOTIFY_MIN", "NOTIFY_CHANGES",
 		"NOTIFY_BRIEF", "NOTIFY_MAX_PER_HOUR", "PUBLIC_URL", "ALLOWED_HOSTS", "IMAGE_DEFAULTS",
 	}
@@ -244,6 +247,7 @@ type bundleBuild struct {
 
 type bundle struct {
 	Bundle        int             `json:"bundle"`
+	Demo          bool            `json:"demo"`
 	QueueGoblin   bundleBuild     `json:"queue_goblin"`
 	UptimeSeconds int64           `json:"uptime_seconds"`
 	Apps          []bundleApp     `json:"apps"`
@@ -279,6 +283,7 @@ func RenderBundle(in BundleInput) ([]byte, error) {
 	checks := [connectionCheckLimit]string{Unknown: "unknown", Passed: "passed", Failed: "failed"}
 	b := bundle{
 		Bundle: BundleFormat,
+		Demo:   in.Demo,
 		QueueGoblin: bundleBuild{
 			Version: cleanWord(in.Version, 64), Commit: cleanCommit(in.Commit),
 			GoVersion: cleanWord(in.GoVersion, 32), OS: cleanWord(in.OS, 16), Arch: cleanWord(in.Arch, 16),
@@ -328,7 +333,7 @@ func RenderBundle(in BundleInput) ([]byte, error) {
 // BundleKeys is every key path a bundle has: "a.b" for nested objects,
 // "a[].b" for an array's objects. Tests hold it to the rendered output.
 func BundleKeys() []string {
-	keys := []string{"bundle", "uptime_seconds", "apps", "apps_repeated_kinds", "apps_withheld", "apps[].kind", "apps[].version", "apps[].connection_check",
+	keys := []string{"bundle", "demo", "uptime_seconds", "apps", "apps_repeated_kinds", "apps_withheld", "apps[].kind", "apps[].version", "apps[].connection_check",
 		"findings", "recent_error_codes", "changes_24h", "scan", "runtime", "settings_set", "queue_goblin",
 		"scan.done", "scan.fresh", "scan.duration_ms", "scan.age_seconds",
 		"runtime.heap_inuse_bytes", "runtime.memory_limit_bytes", "runtime.goroutines"}

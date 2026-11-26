@@ -361,3 +361,10 @@ func previewLink(raw string) string {
 	}
 	return u.String()
 }
+
+// digestEvents is the weekly digest's read of the journal: every event it
+// keeps (journal.MaxKept), pairing records' own bounds included, so a busy
+// week of pairing records never pushes the week's other events out of it.
+func digestEvents(jr *journal.Journal) func() []journal.Event {
+	return func() []journal.Event { return jr.Recent(journal.MaxKept) }
+}

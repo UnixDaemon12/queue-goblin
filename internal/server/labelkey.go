@@ -62,54 +62,75 @@ func LoadLabelKey(dataDir string) (key LabelKey, created bool, err error) {
 // readLabelKey reads and checks an existing key file. A missing file gives
 // an error that matches fs.ErrNotExist.
 func readLabelKey(path string) (LabelKey, error) {
+	raw, err := readKeyFile(path, labelKeyFile)
+	if err != nil {
+		return LabelKey{}, err
+	}
+	defer clear(raw)
+	return newLabelKey(raw), nil
+}
+
+// keyFileText names a per-install key file in its messages: what it is,
+// and what changes when a new one is made.
+type keyFileText struct{ what, change, tmp string }
+
+var (
+	labelKeyFile = keyFileText{what: "the metric label key", change: "metric IDs then change", tmp: LabelKeyTempPattern}
+	viewsKeyFile = keyFileText{what: "the suite views key", change: "paired tools then see new entity IDs", tmp: ViewsKeyTempPattern}
+)
+
+// readKeyFile reads and checks an existing per-install key file and
+// returns its 32 bytes, which the caller clears. A missing file gives an
+// error that matches fs.ErrNotExist.
+func readKeyFile(path string, kf keyFileText) ([]byte, error) {
 	before, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return LabelKey{}, err
+		return nil, err
 	}
 	if err != nil {
-		return LabelKey{}, fmt.Errorf("cannot read the metric label key %s", path)
+		return nil, fmt.Errorf("cannot read %s %s", kf.what, path)
 	}
 	if !before.Mode().IsRegular() {
-		return LabelKey{}, fmt.Errorf("the metric label key %s is not a regular file; remove it and Queue Goblin makes a new one (metric IDs then change)", path)
+		return nil, fmt.Errorf("%s %s is not a regular file; remove it and Queue Goblin makes a new one (%s)", kf.what, path, kf.change)
 	}
-	if err := ownerOnly(path, before.Mode()); err != nil {
-		return LabelKey{}, err
+	if err := ownerOnlyKey(path, before.Mode(), kf); err != nil {
+		return nil, err
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return LabelKey{}, fmt.Errorf("cannot read the metric label key %s", path)
+		return nil, fmt.Errorf("cannot read %s %s", kf.what, path)
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || !os.SameFile(before, info) {
-		return LabelKey{}, fmt.Errorf("the metric label key %s changed while Queue Goblin read it", path)
+		return nil, fmt.Errorf("%s %s changed while Queue Goblin read it", kf.what, path)
 	}
-	if err := ownerOnly(path, info.Mode()); err != nil {
-		return LabelKey{}, err
+	if err := ownerOnlyKey(path, info.Mode(), kf); err != nil {
+		return nil, err
 	}
 	if info.Size() > maxLabelKeyFile {
-		return LabelKey{}, fmt.Errorf("the metric label key %s is larger than 4 KiB", path)
+		return nil, fmt.Errorf("%s %s is larger than 4 KiB", kf.what, path)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, maxLabelKeyFile+1))
 	defer clear(b)
 	if err != nil || len(b) > maxLabelKeyFile {
-		return LabelKey{}, fmt.Errorf("cannot read the metric label key %s", path)
+		return nil, fmt.Errorf("cannot read %s %s", kf.what, path)
 	}
 	raw, ok := parseLabelKey(b)
 	if !ok {
-		return LabelKey{}, fmt.Errorf("the metric label key %s must hold 32 bytes as base64 (44 characters) or hex (64); remove it and Queue Goblin makes a new one (metric IDs then change)", path)
+		return nil, fmt.Errorf("%s %s must hold 32 bytes as base64 (44 characters) or hex (64); remove it and Queue Goblin makes a new one (%s)", kf.what, path, kf.change)
 	}
-	defer clear(raw)
 	if bytes.Count(raw, []byte{0}) == len(raw) {
-		return LabelKey{}, fmt.Errorf("the metric label key in %s is all zeros; remove it and Queue Goblin makes a new one", path)
+		clear(raw)
+		return nil, fmt.Errorf("%s in %s is all zeros; remove it and Queue Goblin makes a new one", kf.what, path)
 	}
-	return newLabelKey(raw), nil
+	return raw, nil
 }
 
-// ownerOnly refuses a key file that group or other may read or write.
-func ownerOnly(path string, mode fs.FileMode) error {
+// ownerOnlyKey refuses a key file that group or other may read or write.
+func ownerOnlyKey(path string, mode fs.FileMode, kf keyFileText) error {
 	if mode.Perm()&0o077 != 0 {
-		return fmt.Errorf("the metric label key %s is open to other users (mode %04o); run chmod 600 on it", path, mode.Perm())
+		return fmt.Errorf("%s %s is open to other users (mode %04o); run chmod 600 on it", kf.what, path, mode.Perm())
 	}
 	return nil
 }
@@ -142,45 +163,56 @@ func parseLabelKey(b []byte) ([]byte, bool) {
 // createLabelKey writes a new random key to path, which must not exist. It
 // gives an error matching fs.ErrExist when path appeared meanwhile.
 func createLabelKey(path string) (LabelKey, error) {
-	raw := make([]byte, 32)
+	raw, err := createKeyFile(path, labelKeyFile)
+	if err != nil {
+		return LabelKey{}, err
+	}
 	defer clear(raw)
+	return newLabelKey(raw), nil
+}
+
+// createKeyFile writes a new random 32-byte key to path, which must not
+// exist, and returns it (the caller clears it). It gives an error
+// matching fs.ErrExist when path appeared meanwhile.
+func createKeyFile(path string, kf keyFileText) ([]byte, error) {
+	raw := make([]byte, 32)
 	_, _ = rand.Read(raw) // never fails: crypto/rand crashes the program instead
 	text := make([]byte, base64.StdEncoding.EncodedLen(len(raw))+1)
 	defer clear(text)
 	base64.StdEncoding.Encode(text, raw)
 	text[len(text)-1] = '\n'
-	failed := fmt.Errorf("cannot write the metric label key %s", path)
+	failed := fmt.Errorf("cannot write %s %s", kf.what, path)
 
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".metrics-labels-*.tmp")
+	tmp, err := os.CreateTemp(dir, kf.tmp)
 	if err != nil {
-		return LabelKey{}, failed
+		return nil, failed
 	}
 	name := tmp.Name()
 	defer os.Remove(name) // the link keeps the file; the temporary name goes
 	if err := writeKeyFile(tmp, text); err != nil {
-		return LabelKey{}, failed
+		return nil, failed
 	}
 	switch err := linkFile(name, path); {
 	case errors.Is(err, fs.ErrExist):
-		return LabelKey{}, err
+		return nil, err
 	case err != nil:
 		// No hard links here (some network file systems): create the
 		// file in place, still never replacing one.
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if errors.Is(err, fs.ErrExist) {
-			return LabelKey{}, err
+			return nil, err
 		}
 		if err != nil {
-			return LabelKey{}, failed
+			return nil, failed
 		}
 		if err := writeKeyFile(f, text); err != nil {
 			_ = os.Remove(path) // created above with O_EXCL, so it is ours
-			return LabelKey{}, failed
+			return nil, failed
 		}
 	}
 	syncDir(dir)
-	return newLabelKey(raw), nil
+	return raw, nil
 }
 
 // writeKeyFile makes f mode 0600 whatever the umask, writes text, syncs and
@@ -207,3 +239,34 @@ func syncDir(dir string) {
 		_ = d.Close()
 	}
 }
+
+// SuiteViewsKeyFile is the homelab/1 views' per-install secret's file in
+// the data directory: the entity IDs paired tools key on, and the
+// snapshot and cursor MACs, are derived from it (internal/suite/views).
+const SuiteViewsKeyFile = "suite-views.key"
+
+// LoadSuiteViewsKey reads <dataDir>/suite-views.key, creating it the first
+// time, with the same rules as the metric label key (LoadLabelKey): a
+// regular owner-only file of 32 bytes, made whole or not at all. The
+// caller clears the bytes. A key file that does not load stops the views,
+// never pairing: they are then not offered.
+func LoadSuiteViewsKey(dataDir string) ([]byte, error) {
+	path := filepath.Join(dataDir, SuiteViewsKeyFile)
+	raw, err := readKeyFile(path, viewsKeyFile)
+	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return raw, err
+	}
+	raw, err = createKeyFile(path, viewsKeyFile)
+	if errors.Is(err, fs.ErrExist) {
+		return readKeyFile(path, viewsKeyFile)
+	}
+	return raw, err
+}
+
+// The key files' temporary files (os.CreateTemp patterns), beside the key
+// in the data directory. One left by a stop mid-write is removed at the
+// next start (cmd/queue-goblin staletemp.go).
+const (
+	LabelKeyTempPattern = ".metrics-labels-*.tmp"
+	ViewsKeyTempPattern = ".suite-views-*.tmp"
+)

@@ -45,7 +45,8 @@ func init() {
 			"appsScanTiming": func(sn *Snapshot) scanTiming {
 				return buildScanTiming(sn, s.deps.Now())
 			},
-			"appsCalls": buildAppCalls, // metrics_calls.go
+			"appsCalls":  buildAppCalls, // metrics_calls.go
+			"appsMemory": appsMemory,    // metrics_calls.go
 		}
 	})
 }

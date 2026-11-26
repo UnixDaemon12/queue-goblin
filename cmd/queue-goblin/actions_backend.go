@@ -108,7 +108,7 @@ func (b *actionsBackend) Offers(snap *server.Snapshot) action.Offers {
 			if t.Do != v || !svc.writers.has(t.App) {
 				continue
 			}
-			if ver, read := snapVersion(snap, t.App); !read || !gateOK(t.App, ver) {
+			if ver, read := snapVersion(snap, t.App); !read || !gateOKFor(t.App, ver, b.sw.prerelease) {
 				continue
 			}
 			out.Targets = append(out.Targets, t)
@@ -133,9 +133,28 @@ func (b *actionsBackend) GateLine(snap *server.Snapshot, app action.App) string 
 	if b.log.Err() != nil {
 		return logOffText
 	}
-	_, line := gate(app, ver)
+	_, line := gateFor(app, ver, b.sw.prerelease)
 	return line
 }
+
+// GateNote is the prerelease opt-in's note for app (prereleaseNote), shown
+// on the pages that hold its buttons: "" unless a verb that is on changes
+// app, snap holds its version, the action log can be written, and that
+// version passes only by a prerelease row.
+func (b *actionsBackend) GateNote(snap *server.Snapshot, app action.App) string {
+	if !b.covers(app) || b.log.Err() != nil {
+		return ""
+	}
+	ver, read := snapVersion(snap, app)
+	if !read {
+		return ""
+	}
+	return prereleaseNote(app, ver, b.sw.prerelease)
+}
+
+// The server shows GateNote only through its ActionNotes interface; this
+// fails to build if the two ever differ.
+var _ server.ActionNotes = (*actionsBackend)(nil)
 
 // RefusedRun records a run the server refused while the session held a
 // live ticket for it (S16): a wrong password at S8 step 9 (401), and the
@@ -224,6 +243,9 @@ func (b *actionsBackend) Preview(ctx context.Context, t action.Target) (action.P
 		return action.Plan{}, action.Refuse(http.StatusConflict, settingsChangedText)
 	}
 	plan.Target, plan.Generation, plan.Version = t, svc.life.n, ver
+	if note := prereleaseNote(t.App, ver, b.sw.prerelease); note != "" {
+		plan.Warnings = append([]string{note}, plan.Warnings...)
+	}
 	return plan, nil
 }
 
@@ -287,7 +309,7 @@ func (b *actionsBackend) Run(ctx context.Context, plan action.Plan, by action.Ca
 		return action.Refuse(http.StatusConflict, noEvidenceText).Result()
 	}
 	pe := e.pinned(judged)
-	facts, ref := code.recheck(ctx, pe, plan)
+	facts, ref := code.recheck(ctx, pe, verbsOwnPlan(plan, b.sw.prerelease))
 	lastRead := b.now()
 	if ref != nil {
 		return ref.Result()
@@ -554,7 +576,7 @@ func (b *actionsBackend) liveVersion(ctx context.Context, svc *services, app act
 	default:
 		return "", action.Refuse(http.StatusConflict, goneText)
 	}
-	if ok, line := gate(app, ver); !ok {
+	if ok, line := gateFor(app, ver, b.sw.prerelease); !ok {
 		return "", action.Refuse(http.StatusConflict, line)
 	}
 	return ver, nil
@@ -588,20 +610,41 @@ type gateRow struct {
 	app         action.App
 	from, below [4]int
 	says        string // what the line says Queue Goblin supports
+	// optIn is "" for a row from a stable release. A prerelease row names
+	// the QUEUE_GOBLIN_ACTIONS_PRERELEASE value that opens it, and is closed
+	// (and never named in the line) without it.
+	optIn string
 }
 
 // gateRows is the allowlist (spec 3.0): only these versions get buttons.
-// A row opens only with a stable-release lab receipt covering its reads and
-// writes; a prerelease build never opens one.
-// Sonarr 5 stays closed: every Sonarr 5 build so far is a prerelease.
+// A row opens only with a lab receipt covering its reads and writes: a
+// stable row with a stable-release receipt, a prerelease row with a
+// prerelease receipt of exactly the builds it spans, and only while
+// QUEUE_GOBLIN_ACTIONS_PRERELEASE names it (the 2026-11-23 decision).
+// Sonarr 5 is closed by default: every Sonarr 5 build so far is a
+// prerelease. QUEUE_GOBLIN_ACTIONS_PRERELEASE=sonarr5 opens the one tested
+// develop build, 5.0.0.3041, and no other.
 // Radarr 7 opens only from the tested stable build 7.0.3.10918 up to 7.0.4:
 // the 7.0.3.10912 build before it and 7.1 are prereleases. A version no row
 // names is refused. An app may have several rows.
 var gateRows = []gateRow{
-	{action.Sonarr, [4]int{4, 0, 0, 0}, [4]int{5, 0, 0, 0}, "Sonarr 4"},
-	{action.Radarr, [4]int{6, 0, 0, 0}, [4]int{7, 0, 0, 0}, "Radarr 6"},
-	{action.Radarr, [4]int{7, 0, 3, 10918}, [4]int{7, 0, 4, 0}, "Radarr 7.0.3 (build 10918 or later)"},
-	{action.Seerr, [4]int{3, 5, 0, 0}, [4]int{4, 0, 0, 0}, "Seerr 3.5 or a later 3.x"},
+	{action.Sonarr, [4]int{4, 0, 0, 0}, [4]int{5, 0, 0, 0}, "Sonarr 4", ""},
+	{action.Radarr, [4]int{6, 0, 0, 0}, [4]int{7, 0, 0, 0}, "Radarr 6", ""},
+	{action.Radarr, [4]int{7, 0, 3, 10918}, [4]int{7, 0, 4, 0}, "Radarr 7.0.3 (build 10918 or later)", ""},
+	{action.Seerr, [4]int{3, 5, 0, 0}, [4]int{4, 0, 0, 0}, "Seerr 3.5 or a later 3.x", ""},
+	{action.Sonarr, [4]int{5, 0, 0, 3041}, [4]int{5, 0, 0, 3042}, "Sonarr 5.0.0.3041 (prerelease)", prereleaseSonarr5},
+}
+
+// prereleaseRows lists what the prerelease rows optIn opens, for the
+// start's log line.
+func prereleaseRows(optIn string) string {
+	var says []string
+	for _, row := range gateRows {
+		if row.optIn != "" && row.optIn == optIn {
+			says = append(says, row.says)
+		}
+	}
+	return strings.Join(says, " and ")
 }
 
 // gate reports whether app's version gets fix-it buttons, and when not, the
@@ -610,26 +653,65 @@ var gateRows = []gateRow{
 // as -develop); anything else, or an empty one, is refused, and the line
 // never echoes text that is not a version.
 func gate(app action.App, version string) (bool, string) {
+	return gateFor(app, version, "")
+}
+
+// gateFor is gate with QUEUE_GOBLIN_ACTIONS_PRERELEASE's value: a
+// prerelease row counts only when optIn names it.
+func gateFor(app action.App, version, optIn string) (bool, string) {
+	row, line := gateRowFor(app, version, optIn)
+	return row != nil, line
+}
+
+// gateRowFor is the open row app's version falls in, or nil and the line.
+func gateRowFor(app action.App, version, optIn string) (*gateRow, string) {
 	v, ok := parseVersion(version)
 	var says []string
-	for _, row := range gateRows {
-		if row.app != app {
+	for i := range gateRows {
+		row := &gateRows[i]
+		if row.app != app || row.optIn != "" && row.optIn != optIn {
 			continue
 		}
 		if ok && !less(v, row.from) && less(v, row.below) {
-			return true, ""
+			return row, ""
 		}
 		says = append(says, row.says)
 	}
 	if len(says) == 0 {
-		return false, "Queue Goblin's fix-it buttons do not change this app."
+		return nil, "Queue Goblin's fix-it buttons do not change this app."
 	}
-	return false, fmt.Sprintf("Queue Goblin's fix-it buttons support %s; this %s %s.", strings.Join(says, " and "), app.Name(), reports(version))
+	return nil, fmt.Sprintf("Queue Goblin's fix-it buttons support %s; this %s %s.", strings.Join(says, " and "), app.Name(), reports(version))
+}
+
+// verbsOwnPlan is plan as its verb built it: without the prerelease note
+// Preview put first in its warnings, which the verb's recheck compares
+// with a plan it builds again.
+func verbsOwnPlan(plan action.Plan, optIn string) action.Plan {
+	if note := prereleaseNote(plan.Target.App, plan.Version, optIn); note != "" && len(plan.Warnings) > 0 && plan.Warnings[0] == note {
+		plan.Warnings = plan.Warnings[1:]
+	}
+	return plan
+}
+
+// prereleaseNote is the short note every page that offers app's actions
+// shows while its version passes only by a prerelease row; "" otherwise.
+func prereleaseNote(app action.App, version, optIn string) string {
+	row, _ := gateRowFor(app, version, optIn)
+	if row == nil || row.optIn == "" {
+		return ""
+	}
+	return app.Name() + " " + version + " is a prerelease: its fix-it buttons are on by the prerelease opt-in (QUEUE_GOBLIN_ACTIONS_PRERELEASE=" + row.optIn + ")."
 }
 
 // gateOK is gate's first answer.
 func gateOK(app action.App, version string) bool {
 	ok, _ := gate(app, version)
+	return ok
+}
+
+// gateOKFor is gateFor's first answer.
+func gateOKFor(app action.App, version, optIn string) bool {
+	ok, _ := gateFor(app, version, optIn)
 	return ok
 }
 

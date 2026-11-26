@@ -110,10 +110,12 @@ same data. This checkout is not release clearance: image publication and
 Linux runtime validation must complete before following a release deployment.
 
 For Linux Compose, review a checked-out release. The default is the official
-`ghcr.io/unixdaemon12/queue-goblin:latest` image. The release workflow
-publishes to that repository and intends `latest` for stable releases. This is
-configuration evidence, not confirmation that any tag is published. Docker Engine and the Compose plugin must
-already be installed and accessible. This helper does not install packages,
+`ghcr.io/unixdaemon12/queue-goblin:latest` image. No image is published
+yet: the image workflow is on hold and refuses to publish. Until the hold
+is lifted, this default cannot be pulled; build from the checkout instead
+with `docker compose up -d --build` (the repository's `compose.yaml`).
+Docker Engine and the Compose plugin must already be installed and
+accessible. This helper does not install packages,
 change firewall rules, configure a proxy, or enable application actions.
 
 ```bash

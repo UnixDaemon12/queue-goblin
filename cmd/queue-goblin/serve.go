@@ -540,7 +540,7 @@ func runServeNotice(args []string, getenv func(string) string, stdout, stderr io
 	}
 	// --- R3 weekly-digest (hook 3) ---
 	// QUEUE_GOBLIN_DIGEST: the due check follows publication of a look.
-	weekly, err := newWeeklyDigest(getenv, dir, logf, func() []journal.Event { return jr.Recent(journal.MaxKept) }, cur.Load, time.Now)
+	weekly, err := newWeeklyDigest(getenv, dir, logf, digestEvents(jr), cur.Load, time.Now)
 	if err != nil {
 		return fail(err)
 	}
@@ -570,10 +570,11 @@ func runServeNotice(args []string, getenv func(string) string, stdout, stderr io
 		return fail(err)
 	}
 	defer suite.close()
+	snoozes.views = suite.observe // the homelab/1 views take each published look
 	// s1-wiring: end
 	srv, err := server.New(server.Config{
 		DataDir: dir, ReadToken: hidden.New(readToken), ReadTokenScope: readScope, AllowHTTP: allowHTTP,
-		TrustedProxies: proxies, Lockdown: lockdown, Version: version, MetricLabels: labels,
+		TrustedProxies: proxies, Lockdown: lockdown, Version: version, Commit: buildCommit(), MetricLabels: labels,
 		Actions: fixit.verbs, // A3 actions-wiring
 	}, server.Deps{
 		// A3 actions-wiring: begin

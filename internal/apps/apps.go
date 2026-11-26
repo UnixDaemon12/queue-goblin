@@ -488,6 +488,7 @@ func (w web) trace(req *http.Request, p string, resp *http.Response, err error, 
 func (w web) do(req *http.Request, p string, out any, limit int) error {
 	req.Header.Set("Accept", "application/json")
 	w.auth(req)
+	req = req.WithContext(calllog.Trace(req.Context(), strings.ToLower(w.name))) // counts a new connection (F12)
 	start := time.Now()
 	resp, err := w.hc.Do(req)
 	w.trace(req, p, resp, err, start)

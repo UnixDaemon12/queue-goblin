@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"os/signal"
 	"syscall"
 
@@ -31,7 +30,9 @@ func runDemo(args []string, stdout, stderr io.Writer) int {
 		printError(stderr, err)
 		return 1
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// The same stop signals as serve: Ctrl-C, SIGTERM and SIGHUP (a closed
+	// terminal), so the temporary folder is removed on each.
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals(signal.Ignored(syscall.SIGHUP))...)
 	defer stop()
 	if err := demo.Run(ctx, demo.Options{Listen: *listen, Version: version, Logf: logf}, stdout); err != nil {
 		printError(stderr, err)

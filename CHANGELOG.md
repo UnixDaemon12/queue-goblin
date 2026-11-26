@@ -2,10 +2,39 @@
 
 ## Unreleased
 
+### Release candidate 3 (2026-11-25)
+- **Sonarr 5 prerelease opt-in:** `QUEUE_GOBLIN_ACTIONS_PRERELEASE=sonarr5`
+  (environment only; any other value stops the start) gives fix-it buttons
+  to the one Sonarr 5 prerelease build checked in a lab, 5.0.0.3041. Pages
+  that offer a Sonarr action then say it is a prerelease opt-in.
+- **Apps page:** also per-look bytes and new connections per app kind, and
+  Queue Goblin's own memory.
+- `queue-goblin version` and the support bundle name the commit when it is
+  built from a git checkout or with the image's COMMIT build argument.
+- **Fixes:** a pairing alert restored from History no longer sticks on the
+  Overview while pairing is off; a dismissal that cannot be saved says so;
+  start-up removes every kind of temporary file a killed process can leave;
+  the demo cleans up when its terminal closes and its support bundle says
+  it is a demo; the Overview names both apps when Sonarr and Radarr each
+  miss the media server; "1 finished item", not "items"; the homelab/1
+  reader checks duplicate members in linear time.
+- Paired tools granted graph or events can read Queue Goblin's homelab/1
+  graph (apps, download clients) and problem events. Placement is not
+  offered yet.
+- Docs: the image workflow is on hold (no image is published yet), and the
+  support bundle's path is Settings > Support > Preview a support summary >
+  Download support bundle.
+- **Known limits (1.0):** the first look after a start makes up to 142 calls
+  to the apps with every kind set up, above the 128-call target (later looks
+  about 120; lowering it is planned for 1.0.x). The import re-check's
+  "imported" count compares the app's history time with Queue Goblin's
+  clock, so keep both hosts on NTP.
+
 ### Release candidate 2 (2026-11-25)
-- **Support bundle:** Settings > Support downloads a small file for bug
-  reports, built from a fixed list of fields (versions, counts, check
-  results, which settings are set). No keys, addresses, paths or titles.
+- **Support bundle:** Settings > Support > Preview a support summary >
+  Download support bundle gives a small file for bug reports, built from a
+  fixed list of fields (versions, counts, check results, which settings are
+  set). No keys, addresses, paths or titles.
 - **Demo mode:** `queue-goblin demo` serves the web UI over invented data on
   127.0.0.1:8485. It contacts nothing, needs its printed one-time password,
   and keeps actions, Settings and pairing off.

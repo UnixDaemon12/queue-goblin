@@ -47,11 +47,31 @@ type actionSwitch struct {
 	// lockdown: QUEUE_GOBLIN_UI_LOCKDOWN. The verbs stay on, so the pages can
 	// say the buttons are locked, but no writer is built (S4).
 	lockdown bool
+	// prerelease is QUEUE_GOBLIN_ACTIONS_PRERELEASE: "" (the default), or
+	// the one prerelease family whose lab-tested rows of the version gate
+	// it opens (prereleaseSonarr5). It never turns a verb on.
+	prerelease string
 }
 
-// parseActionSwitch reads QUEUE_GOBLIN_ACTIONS and QUEUE_GOBLIN_ACTIONS_SEARCH_BUDGET
-// from getenv, which must be the process environment (vault refuses both
-// names, S2). Unset is off. A typo in either refuses the start, never
+// prereleaseSonarr5 is the only value QUEUE_GOBLIN_ACTIONS_PRERELEASE takes:
+// it opens the gate's Sonarr 5 prerelease row (gateRows), and nothing else.
+const prereleaseSonarr5 = "sonarr5"
+
+// parsePrerelease reads QUEUE_GOBLIN_ACTIONS_PRERELEASE: unset or empty is
+// off, and the only other value is exactly prereleaseSonarr5. Anything
+// else stops the start, never quietly off or on, and the error never
+// holds the text that was set.
+func parsePrerelease(v string) (string, error) {
+	switch v {
+	case "", prereleaseSonarr5:
+		return v, nil
+	}
+	return "", errors.New("QUEUE_GOBLIN_ACTIONS_PRERELEASE is not a value Queue Goblin knows: leave it unset, or set it to sonarr5 to allow fix-it buttons on the lab-tested Sonarr 5 prerelease build")
+}
+
+// parseActionSwitch reads QUEUE_GOBLIN_ACTIONS, QUEUE_GOBLIN_ACTIONS_SEARCH_BUDGET
+// and QUEUE_GOBLIN_ACTIONS_PRERELEASE from getenv, which must be the process
+// environment (vault refuses the three names, S2). Unset is off. A typo in any refuses the start, never
 // quietly off or on, with an error that names the item's place and never
 // its text (action.ParseSet, ParseSearchBudget); the budget is checked
 // even while search is off. A verb this Queue Goblin does not have (built) is
@@ -65,7 +85,11 @@ func parseActionSwitch(getenv func(string) string, lockdown bool, built action.S
 	if err != nil {
 		return actionSwitch{}, err
 	}
-	return actionSwitch{asked: asked, verbs: asked & built, budget: budget, lockdown: lockdown}, nil
+	pre, err := parsePrerelease(getenv("QUEUE_GOBLIN_ACTIONS_PRERELEASE"))
+	if err != nil {
+		return actionSwitch{}, err
+	}
+	return actionSwitch{asked: asked, verbs: asked & built, budget: budget, lockdown: lockdown, prerelease: pre}, nil
 }
 
 // writing is the verbs whose writers and action-only reads exist: the
@@ -622,6 +646,14 @@ func (w *actionsWiring) logStart() {
 			listed(sw.verbs), mayDo(sw.verbs), w.path)
 		if w.logErr != nil {
 			w.logf("error", "%v", w.logErr)
+		}
+	}
+	if sw.prerelease != "" {
+		switch {
+		case sw.lockdown || !(sw.verbs.Has(action.Queue) || sw.verbs.Has(action.Import)):
+			w.logf("info", "QUEUE_GOBLIN_ACTIONS_PRERELEASE does nothing without queue or import in QUEUE_GOBLIN_ACTIONS")
+		default:
+			w.logf("warn", "QUEUE_GOBLIN_ACTIONS_PRERELEASE=%s: fix-it buttons also work on %s, a prerelease build tested in the lab. A prerelease can change without notice.", sw.prerelease, prereleaseRows(sw.prerelease))
 		}
 	}
 	if !sw.verbs.Has(action.Search) && sw.budget != action.DefaultSearchBudget {

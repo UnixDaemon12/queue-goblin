@@ -21,6 +21,8 @@ type serveSnoozes struct {
 	logf    func(string, string, ...any)
 	now     func() time.Time
 	weekly  *weeklyDigest
+	// views takes each published look for the homelab/1 views (nil: none).
+	views func(*server.Snapshot, *services)
 
 	// A refresh runs alone. The next complete look replaces these if the
 	// previous one was canceled before passing the publication boundary.
@@ -64,6 +66,9 @@ func (s *serveSnoozes) publish(snap *server.Snapshot) func() {
 	}
 	n := svc.notifier
 	return func() {
+		if s.views != nil {
+			s.views(snap, svc)
+		}
 		s.send(snap, n, events)
 		if s.weekly != nil {
 			s.weekly.due(*snap, s.spawn)

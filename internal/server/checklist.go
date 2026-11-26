@@ -438,14 +438,22 @@ func (s *Snapshot) stepMediaConnect() checklistJudged {
 	}
 	name := kindName(srv.Name)
 	st := checklistJudged{id: "media-connect", title: name + " told about imports", href: "/requests"}
+	var silent []string // H25: every app that does not tell, not only the first
 	for _, c := range srv.Connects {
 		if c.Status == "unknown" || c.Status == "" {
 			continue
 		}
 		st.ok = true
-		if (c.Status == "warn" || c.Status == "fail") && st.line == "" {
-			st.line = kindName(c.App) + " does not tell " + name
+		if c.Status == "warn" || c.Status == "fail" {
+			silent = append(silent, kindName(c.App))
 		}
+	}
+	switch len(silent) {
+	case 0:
+	case 1:
+		st.line = silent[0] + " does not tell " + name
+	default:
+		st.line = strings.Join(silent, " and ") + " do not tell " + name
 	}
 	return st
 }

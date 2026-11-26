@@ -104,7 +104,7 @@ commands:
                                      admin socket (as Queue Goblin's user; Linux)
   healthcheck                        ask the running server's /healthz (for
                                      container health checks)
-  version                            print Queue Goblin's version
+  version                            print Queue Goblin's version (and its commit, when the build had one)
   help                               show this message
 `
 
@@ -186,6 +186,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return runPairs(args[1:], getenv, stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, version)
+		if c := buildCommit(); c != "" {
+			fmt.Fprintln(stdout, "commit "+c)
+		}
 		return 0
 	case "healthcheck":
 		return runHealthcheck(getenv, stdout, stderr)

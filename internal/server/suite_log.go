@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/UnixDaemon12/queue-goblin/internal/journal"
 	"github.com/UnixDaemon12/queue-goblin/internal/suite/provider"
+	hviews "github.com/UnixDaemon12/queue-goblin/internal/suite/views"
 )
 
 // SuiteLog is the provider's Auditor (pairing spec 9): one log line per
@@ -457,4 +459,34 @@ func quoteName(v string) string {
 		return v
 	}
 	return strconv.Quote(v)
+}
+
+// SuiteGraphWithheld is the kind of the record GraphWithheld writes.
+const SuiteGraphWithheld = "graph-withheld"
+
+// GraphWithheld records that the homelab/1 graph view started being
+// withheld (answered 503 with no reason, internal/suite/views), with the
+// views' fixed reason word: one log warning and one journal record, so an
+// admin can see why a paired tool gets no graph (H28). The views call it
+// once per condition (views.Config.Withheld). Any other reason is left
+// out of the record; nothing of the graph reaches it.
+func (l *SuiteLog) GraphWithheld(reason string) {
+	if l == nil {
+		return
+	}
+	if reason != hviews.WithheldOverCap && reason != hviews.WithheldSelfTest {
+		reason = ""
+	}
+	if l.logf != nil {
+		l.logf("warn", "pairing: the graph view is withheld (%s); paired tools get no graph until it fits", cmp.Or(reason, "unknown"))
+	}
+	l.mu.Lock()
+	jr := l.jr
+	l.mu.Unlock()
+	if jr == nil {
+		return
+	}
+	if err := jr.RecordPairing(journal.PairingRecord{At: l.now(), Kind: SuiteGraphWithheld, Reason: reason}); err != nil && l.logf != nil {
+		l.logf("warn", "pairing: the audit record of %s was not kept", SuiteGraphWithheld)
+	}
 }

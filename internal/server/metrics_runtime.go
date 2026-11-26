@@ -66,19 +66,25 @@ var runtimeSamples = []string{
 // readRuntimeStats reads the runtime now. A sample the runtime does not
 // support reads as 0.
 func readRuntimeStats() runtimeStats {
+	st := readMemoryStats()
+	st.openFDs, st.fdsKnown = countOpenFDs(fdDir)
+	return st
+}
+
+// readMemoryStats is readRuntimeStats without the descriptor count, for a
+// page that shows only memory (the Apps page).
+func readMemoryStats() runtimeStats {
 	s := make([]metrics.Sample, len(runtimeSamples))
 	for i, name := range runtimeSamples {
 		s[i].Name = name
 	}
 	metrics.Read(s)
-	st := runtimeStatsFrom(func(i int) uint64 {
+	return runtimeStatsFrom(func(i int) uint64 {
 		if s[i].Value.Kind() != metrics.KindUint64 {
 			return 0
 		}
 		return s[i].Value.Uint64()
 	})
-	st.openFDs, st.fdsKnown = countOpenFDs(fdDir)
-	return st
 }
 
 // runtimeStatsFrom builds the gauges from u, sample i of runtimeSamples.

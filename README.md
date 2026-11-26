@@ -144,8 +144,9 @@ Uptime Goblin: [docs/orbit.md](docs/orbit.md).
 ## Help and security
 
 - Questions and bugs: open an issue on GitHub and attach a support bundle
-  (**Settings > Support > Download support bundle**). It holds versions,
-  counts and check results only: no keys, addresses, paths or titles.
+  (**Settings > Support > Preview a support summary > Download support
+  bundle**). It holds versions, counts and check results only: no keys,
+  addresses, paths or titles.
 - Security problems: report them privately, as described in
   [SECURITY.md](SECURITY.md).
 

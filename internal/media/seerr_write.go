@@ -305,6 +305,7 @@ func (s *SeerrWriter) send(ctx context.Context, method, path string, query url.V
 	if len(body) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	req = req.WithContext(calllog.Trace(req.Context(), "seerr")) // counts a new connection (F12)
 	start := time.Now()
 	resp, err := s.hc.Do(req)
 	// The API path Queue Goblin chose, never the configured base path.

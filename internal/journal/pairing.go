@@ -107,13 +107,17 @@ func (p PairingRecord) event() Event {
 }
 
 // RecordPairing adds one pairing record. A field without its shape
-// refuses the whole record, and nothing is kept.
+// refuses the whole record, and nothing is kept. A record kept in memory
+// but not written to journal.jsonl (a full or read-only disk) returns the
+// write's error.
 func (j *Journal) RecordPairing(p PairingRecord) error {
 	if !p.check() {
 		return errPairing
 	}
-	j.add(p.event())
-	return nil
+	// The write's error is returned: its caller must say the record was
+	// not kept. It is forgotten too, so it never reaches the disk later
+	// (a rewrite) and does not take effect after a restart.
+	return j.add(p.event(), true)
 }
 
 // ParsePairing reads a pairing record back from its event, as the journal

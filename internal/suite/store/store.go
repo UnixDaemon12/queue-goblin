@@ -286,7 +286,7 @@ func (s *Store) Save(plain []byte) error {
 // same folder.
 func writeAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, ".suite-pairs-*")
+	f, err := os.CreateTemp(dir, TempPattern)
 	if err != nil {
 		return ErrWrite
 	}
@@ -331,3 +331,8 @@ func (s *Store) SealIdentity(slot string, id kit.Identity) ([]byte, error) {
 func (s *Store) OpenIdentity(slot string, want kit.KeyID, blob []byte) (kit.Identity, error) {
 	return s.state().sealer.Open(slot, want, blob)
 }
+
+// TempPattern names writeAtomic's temporary file (an os.CreateTemp pattern),
+// beside the file it replaces in the data directory. One left by a stop
+// mid-write is removed at the next start (cmd/queue-goblin staletemp.go).
+const TempPattern = ".suite-pairs-*"

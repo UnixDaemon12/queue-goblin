@@ -53,14 +53,16 @@ var allowed = func() map[string]bool {
 // envOnly are settings Allowed refuses by name, whatever the lists above
 // say, so no later change to them can make one settable from the web UI.
 // QUEUE_GOBLIN_METRICS_LABELS decides whether /metrics shows paths and indexer
-// names. QUEUE_GOBLIN_ACTIONS and QUEUE_GOBLIN_ACTIONS_SEARCH_BUDGET decide whether
-// Queue Goblin may change Sonarr, Radarr and Seerr at all, and how many searches
-// an hour it may start. Like every security setting they stay in the
+// names. QUEUE_GOBLIN_ACTIONS, QUEUE_GOBLIN_ACTIONS_SEARCH_BUDGET and
+// QUEUE_GOBLIN_ACTIONS_PRERELEASE decide whether Queue Goblin may change Sonarr,
+// Radarr and Seerr at all, how many searches an hour it may start, and
+// whether a lab-tested prerelease build gets buttons. Like every security setting they stay in the
 // environment.
 var envOnly = map[string]bool{
 	"QUEUE_GOBLIN_METRICS_LABELS":        true,
 	"QUEUE_GOBLIN_ACTIONS":               true,
 	"QUEUE_GOBLIN_ACTIONS_SEARCH_BUDGET": true,
+	"QUEUE_GOBLIN_ACTIONS_PRERELEASE":    true,
 }
 
 // Allowed reports whether the web UI may set a setting. Only app connection
@@ -74,7 +76,7 @@ var envOnly = map[string]bool{
 // its choosing), nor QUEUE_GOBLIN_LISTEN, _TLS_*, _TRUSTED_PROXIES, _ALLOW_HTTP,
 // _UI_LOCKDOWN, _DATA_DIR, _READ_TOKEN, _READ_TOKEN_SCOPE (what the read
 // token opens), _MASTER_KEY_FILE, _LOG_LEVEL, _REFRESH, _METRICS_LABELS,
-// _ACTIONS, _ACTIONS_SEARCH_BUDGET or anything else: those decide Queue Goblin's
+// _ACTIONS, _ACTIONS_SEARCH_BUDGET, _ACTIONS_PRERELEASE or anything else: those decide Queue Goblin's
 // own security and stay in the environment.
 func Allowed(name string) bool {
 	return allowed[name] && !envOnly[name] && !strings.HasSuffix(name, "_FILE")

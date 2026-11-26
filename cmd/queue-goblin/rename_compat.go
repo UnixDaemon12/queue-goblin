@@ -42,7 +42,7 @@ func renameEnv(getenv func(string) string) func(string) string {
 // turned back on by a stale GLUARR_ name: renameCheck refuses the pair.
 var securityOptIns = map[string]bool{
 	"ALLOW_HTTP": true, "TRUSTED_PROXIES": true, "UI_LOCKDOWN": true,
-	"ACTIONS": true, "READ_TOKEN_SCOPE": true, "METRICS_LABELS": true,
+	"ACTIONS": true, "ACTIONS_PRERELEASE": true, "READ_TOKEN_SCOPE": true, "METRICS_LABELS": true,
 }
 
 // renameCheck looks at the GLUARR_* names the environment sets (non-empty,

@@ -573,6 +573,7 @@ func (w *Writer) send(ctx context.Context, c WriteCall) (writeAnswer, error) {
 	if c.Body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	req = req.WithContext(calllog.Trace(req.Context(), string(w.flavor))) // counts a new connection (F12)
 	start := time.Now()
 	resp, err := w.hc.Do(req)
 	// The API path, never the base path (it can hold a secret) or the query.

@@ -29,6 +29,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -206,13 +207,17 @@ func (j *Journal) Record(e Event) error {
 		return errors.New("journal: a security action event carries its fixed text only")
 	}
 	e.Text = clip(e.Text)
-	j.add(e)
+	_ = j.add(e, false) // a fix-it event not written is logged; the action happened
 	return nil
 }
 
 // add keeps one event that is never tracked (Record, RecordPairing) and
-// appends it to journal.jsonl, in the order the events were added.
-func (j *Journal) add(e Event) {
+// appends it to journal.jsonl, in the order the events were added. It
+// returns the error of writing the event, when it was not written. Such an
+// event is kept in memory all the same, unless forget is set: then it is
+// dropped from memory, and no later rewrite of the kept events puts it on
+// disk (unsaved), so it never takes effect after a restart either.
+func (j *Journal) add(e Event, forget bool) error {
 	j.mu.Lock()
 	j.events = bound(append(j.events, e))
 	var w pending
@@ -221,8 +226,24 @@ func (j *Journal) add(e Event) {
 	}
 	j.io.Lock() // before mu is released, so writes keep the order of the events
 	j.mu.Unlock()
-	defer j.io.Unlock()
-	j.write(w)
+	err := j.write(w)
+	if err != nil && forget {
+		// Writes queued behind this one may already hold e in their copy of
+		// the kept events; their rewrite leaves it out.
+		j.unsaved = append(j.unsaved, e)
+	}
+	j.io.Unlock()
+	if err != nil && forget {
+		j.mu.Lock()
+		for i := len(j.events) - 1; i >= 0; i-- {
+			if j.events[i] == e {
+				j.events = append(j.events[:i:i], j.events[i+1:]...)
+				break
+			}
+		}
+		j.mu.Unlock()
+	}
+	return err
 }
 
 // Pairing records are bounded apart from the other events, and an admin's
@@ -355,6 +376,7 @@ type Journal struct {
 	// only wait for mu.
 	io      sync.Mutex
 	saved   [sha256.Size]byte // under io: the state last written, to skip unchanged writes
+	unsaved []Event           // under io: events add was told to forget, which a rewrite leaves out
 	dir     string
 	confirm int
 	tracked map[string]*tracked
@@ -517,7 +539,7 @@ func (j *Journal) Observe(o Observation, now time.Time) []Event {
 	j.io.Lock() // before mu is released, so writes keep the order of the looks
 	j.mu.Unlock()
 	defer j.io.Unlock()
-	j.write(w)
+	_ = j.write(w) // logged; the next look writes the state again
 	return out
 }
 
@@ -709,9 +731,12 @@ func (j *Journal) snapshot(out []Event) pending {
 }
 
 // write saves a look's state and appends its events. The caller holds io.
-func (j *Journal) write(w pending) {
+//
+// It returns the error of writing w's events, nil when they were written
+// or there were none; a state that was not saved is only logged.
+func (j *Journal) write(w pending) error {
 	if j.dir == "" {
-		return
+		return nil
 	}
 	// Most looks change nothing: the state is written only when it differs.
 	if sum := sha256.Sum256(w.state); w.state != nil && sum != j.saved {
@@ -722,7 +747,7 @@ func (j *Journal) write(w pending) {
 		}
 	}
 	if len(w.events) == 0 {
-		return
+		return nil
 	}
 	path := filepath.Join(j.dir, eventsFile)
 	f, err := openAppend(path, 0o600)
@@ -730,12 +755,11 @@ func (j *Journal) write(w pending) {
 		// Put there while Queue Goblin runs: a named pipe would take the events
 		// until its buffer is full and then hold every later look.
 		j.setAside(eventsFile, "is not a regular file", "writing the events kept to a new one")
-		j.rewrite(path, w.all)
-		return
+		return j.rewrite(path, w.all)
 	}
 	if err != nil {
 		j.logf("warn", "journal: cannot append events: %v", err)
-		return
+		return err
 	}
 	// The size is the open file's, which regfile judged a regular file:
 	// anything else was moved aside above, whatever size it reports.
@@ -758,19 +782,36 @@ func (j *Journal) write(w pending) {
 	// past twice maxFile is set aside at the next start.
 	if err != nil || fi.Size()+int64(b.Len()) > maxFile {
 		f.Close()
-		j.rewrite(path, w.all) // with only what is kept in memory
-		return
+		return j.rewrite(path, w.all) // with only what is kept in memory
 	}
-	defer f.Close()
 	if _, err := f.Write(b.Bytes()); err != nil {
+		f.Close()
 		j.logf("warn", "journal: cannot append events: %v", err)
+		return err
 	}
+	return f.Close()
 }
 
 // rewrite replaces the events file with all, the events kept: the newest
 // of them whose lines fit in maxFile, as kept events have no size bound
-// either.
-func (j *Journal) rewrite(path string, all []Event) {
+// either. It returns the error of writing it.
+func (j *Journal) rewrite(path string, all []Event) error {
+	if len(j.unsaved) > 0 {
+		// Copies are written in the order they were taken, so once one no
+		// longer holds a forgotten event, no later one does: it is let go.
+		kept, still := make([]Event, 0, len(all)), j.unsaved[:0]
+		for _, u := range j.unsaved {
+			if slices.Contains(all, u) {
+				still = append(still, u)
+			}
+		}
+		for _, e := range all {
+			if !slices.Contains(still, e) {
+				kept = append(kept, e)
+			}
+		}
+		all, j.unsaved = kept, still
+	}
 	lines := make([][]byte, len(all))
 	from, size := len(all), 0
 	for ; from > 0; from-- {
@@ -783,7 +824,9 @@ func (j *Journal) rewrite(path string, all []Event) {
 	}
 	if err := writeAtomic(path, bytes.Join(lines[from:], nil)); err != nil {
 		j.logf("warn", "journal: rewriting events failed: %v", err)
+		return err
 	}
+	return nil
 }
 
 // swappedIn reports a failed open as regfile.ErrNotRegular when what is at

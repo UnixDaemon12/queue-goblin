@@ -190,6 +190,7 @@ func (c *Client) open(ctx context.Context, hc *http.Client, path string, q url.V
 	req.Header.Set("X-Api-Key", *c.key)
 	req.Header.Set("Accept", "application/json")
 
+	req = req.WithContext(calllog.Trace(req.Context(), string(c.flavor))) // counts a new connection (F12)
 	start := time.Now()
 	recordReadAttempt(ctx, c.flavor)
 	resp, err := hc.Do(req)

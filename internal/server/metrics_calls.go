@@ -3,6 +3,9 @@ package server
 import (
 	"fmt"
 	"io"
+	"math"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/UnixDaemon12/queue-goblin/internal/calllog"
@@ -28,6 +31,10 @@ var appCallFamilies = []struct {
 		func(a calllog.AppCalls) uint64 { return a.Errors }},
 	{"queue_goblin_app_call_timeouts_total", "Calls that got no answer in time.",
 		func(a calllog.AppCalls) uint64 { return a.Timeouts }},
+	{"queue_goblin_app_response_bytes_total", "Response bytes Queue Goblin read from each kind of app since it started (after any compression was undone), as of the latest look.",
+		func(a calllog.AppCalls) uint64 { return a.Bytes }},
+	{"queue_goblin_app_new_connections_total", "Connections Queue Goblin opened to each kind of app since it started, not counting reused ones, as of the latest look.",
+		func(a calllog.AppCalls) uint64 { return a.NewConns }},
 	{"queue_goblin_app_slow", "1 when an app's slowest call took 10 times its usual time in each of the last 3 looks; an app that stays slow becomes its new usual and drops to 0 after about 8 looks.",
 		func(a calllog.AppCalls) uint64 {
 			if a.Slow {
@@ -70,17 +77,31 @@ func buildAppCalls(snap *Snapshot) appCallsView {
 	}
 	for _, a := range snap.AppCalls {
 		name := words.App(a.Kind)
-		line := name + ": " + callCount(a.Requests, "call")
+		// One builder a line: the page renders up to 25 of them.
+		var b strings.Builder
+		b.Grow(140)
+		b.WriteString(name)
+		b.WriteString(": ")
+		writeCount(&b, a.Requests, "call")
 		if a.Errors > 0 {
-			line += ", " + callCount(a.Errors, "error")
+			b.WriteString(", ")
+			writeCount(&b, a.Errors, "error")
 		}
 		if a.Timeouts > 0 {
-			line += ", " + callCount(a.Timeouts, "timeout")
+			b.WriteString(", ")
+			writeCount(&b, a.Timeouts, "timeout")
 		}
 		if a.Usually > 0 {
-			line += ", usually " + callDuration(a.Usually)
+			b.WriteString(", usually ")
+			b.WriteString(callDuration(a.Usually))
 		}
-		v.Lines = append(v.Lines, line)
+		if a.LookBytes > 0 || a.LookConns > 0 { // H05: the transport in the latest look
+			b.WriteString("; last look ")
+			b.WriteString(callBytes(a.LookBytes))
+			b.WriteString(", ")
+			writeCount(&b, a.LookConns, "new connection")
+		}
+		v.Lines = append(v.Lines, b.String())
 		if a.Slow {
 			v.Slow = append(v.Slow, fmt.Sprintf("%s is slow: its slowest call took %s, usually %s, %d looks in a row.",
 				name, callDuration(a.Latest), callDuration(a.Usually), a.SlowRun))
@@ -89,12 +110,52 @@ func buildAppCalls(snap *Snapshot) appCallsView {
 	return v
 }
 
+// writeCount writes callCount(n, noun) to b without a string of its own.
+func writeCount(b *strings.Builder, n uint64, noun string) {
+	var d [20]byte
+	b.Write(strconv.AppendUint(d[:0], n, 10))
+	b.WriteByte(' ')
+	b.WriteString(noun)
+	if n != 1 {
+		b.WriteByte('s')
+	}
+}
+
 // callCount is "1 call" or "12 calls".
 func callCount(n uint64, noun string) string {
 	if n == 1 {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// callBytes words a byte count for reading (1000-based, as disk tools).
+func callBytes(n uint64) string {
+	switch {
+	case n >= 1e9:
+		return fmt.Sprintf("%.1f GB", float64(n)/1e9)
+	case n >= 1e6:
+		return fmt.Sprintf("%.1f MB", float64(n)/1e6)
+	case n >= 1e3:
+		return fmt.Sprintf("%.0f kB", float64(n)/1e3)
+	}
+	return callCount(n, "byte")
+}
+
+// appsMemory is the Apps page's memory line (H05): the Go heap in use and
+// the soft memory limit in force, as /metrics and the support bundle
+// report them.
+func appsMemory() string {
+	return memoryText(readMemoryStats())
+}
+
+// memoryText words st's heap in use and its limit.
+func memoryText(st runtimeStats) string {
+	text := callBytes(st.heapInuse) + " heap in use"
+	if st.memLimit <= 0 || st.memLimit == math.MaxInt64 {
+		return text + ", no limit"
+	}
+	return text + ", limit " + callBytes(uint64(st.memLimit))
 }
 
 // callDuration rounds d for reading: whole milliseconds under 10 s,

@@ -176,7 +176,7 @@ func historyPageOf(events []journal.Event, q histQuery, now time.Time) historyVi
 		v.Filters = append(v.Filters, f)
 	}
 	es, plans := historyPlans(events, q.Show)
-	sec := func(i int) int64 { return plans[i].at.Unix() }
+	sec := func(i int) int64 { return es[plans[i].order].Time.Unix() }
 	cutoff, start := now.Add(-histWindow).Unix(), 0
 	if q.Before > 0 {
 		cutoff = 0 // historyPlans keeps only times after 1970
@@ -352,13 +352,13 @@ func histProblem(e journal.Event) bool {
 	return e.Kind != journal.KindChange
 }
 
-// histPlan is a cell before its text is made: its time, its place, and
-// its events. Only the cells a page shows are made (cell), so a full
-// journal costs a page little more than a short one.
+// histPlan is a cell before its text is made: its place and its events.
+// Its time is its newest event's, es[order].Time. Only the cells a page
+// shows are made (cell), so a full journal costs a page little more than
+// a short one; a plan is kept small, as a page plans every event the
+// journal keeps (H21: journal.MaxKept).
 type histPlan struct {
-	at    time.Time
-	order int       // the newest event's place, to break ties in time
-	i     int       // a single event's place
+	order int       // the newest event's place (a single event's own), to break ties in time
 	group []int     // a burst's or a flip's events, newest first
 	cls   histClass // a burst's kind
 	flip  bool
@@ -372,7 +372,7 @@ func (p histPlan) cell(es []*journal.Event) historyCell {
 	case p.group != nil:
 		return burstCell(es, p.group, p.cls)
 	}
-	return singleCell(*es[p.i])
+	return singleCell(*es[p.order])
 }
 
 // historyPlans plans the cells of the events show keeps, newest first,
@@ -392,7 +392,7 @@ func historyPlans(events []journal.Event, show string) ([]*journal.Event, []hist
 	// a clock set back can break that.
 	sort.SliceStable(es, func(i, j int) bool { return es[i].Time.After(es[j].Time) })
 	used := make([]bool, len(es))
-	var plans []histPlan
+	plans := make([]histPlan, 0, len(es)) // at most one plan an event: no regrowth
 
 	// Bursts: the events of one minute are next to each other.
 	for lo := 0; lo < len(es); {
@@ -409,7 +409,7 @@ func historyPlans(events []journal.Event, show string) ([]*journal.Event, []hist
 			}
 			for c, g := range by {
 				if len(g) >= histBurstMin {
-					plans = append(plans, histPlan{at: es[g[0]].Time, order: g[0], group: g, cls: histClass(c)})
+					plans = append(plans, histPlan{order: g[0], group: g, cls: histClass(c)})
 					for _, j := range g {
 						used[j] = true
 					}
@@ -439,16 +439,16 @@ func historyPlans(events []journal.Event, show string) ([]*journal.Event, []hist
 		if flippable(i) {
 			if g := flips[flipKey{dayOf(es[i].Time), es[i].Key}]; len(g) > 1 {
 				if g[0] == i {
-					plans = append(plans, histPlan{at: es[i].Time, order: i, group: g, flip: true})
+					plans = append(plans, histPlan{order: i, group: g, flip: true})
 				}
 				continue
 			}
 		}
-		plans = append(plans, histPlan{at: es[i].Time, order: i, i: i})
+		plans = append(plans, histPlan{order: i})
 	}
 	sort.SliceStable(plans, func(i, j int) bool {
-		if !plans[i].at.Equal(plans[j].at) {
-			return plans[i].at.After(plans[j].at)
+		if a, b := es[plans[i].order].Time, es[plans[j].order].Time; !a.Equal(b) {
+			return a.After(b)
 		}
 		return plans[i].order < plans[j].order
 	})

@@ -267,6 +267,7 @@ func (c *Client) open(ctx context.Context, method, p string, q url.Values, body 
 	if c.kind == Transmission && *c.trSession != "" {
 		req.Header.Set(trSessionHeader, *c.trSession)
 	}
+	req = req.WithContext(calllog.Trace(req.Context(), string(c.kind))) // counts a new connection (F12)
 	start := time.Now()
 	resp, err := c.hc.Do(req)
 	c.trace(req, p, resp, err, start)

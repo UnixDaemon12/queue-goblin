@@ -727,9 +727,10 @@ on top: `memswap_limit` equals `mem_limit`; with a matching `GOMEMLIMIT`),
 CPU and process limits, and a 40 s stop grace
 period (so the last alert is sent) are included.
 
-Images: tagging a release `v*` builds `ghcr.io/unixdaemon12/queue-goblin` for
-amd64 and arm64 (the release workflow), with an SBOM and build
-provenance. Nothing is published until a tag is pushed.
+Images: no image is published yet. The image workflow is on hold: a `v*`
+tag runs vet, the tests and a reproducible-build check for amd64 and
+arm64, then refuses to publish. Build the image yourself from the
+`Dockerfile` until a reviewed change lifts the hold.
 
 **Pairing with Orbit and Atlas** (homelab/1, the suite's pairing spec):
 an admin opens a window under Paired tools and the other tool's request
@@ -740,8 +741,9 @@ server's terminal (Linux, as Queue Goblin's user, over the admin socket in its
 runtime directory, see [install.md](install.md)): `open`,
 `list`, `show`, `approve` (every bundle the request asked for that this
 version offers; `-bundles` narrows them), `deny`, `close`, `revoke`,
-`resume` and `disconnect-all`. The paired tools' card, events and
-placement views come later.
+`resume` and `disconnect-all`. A paired tool granted graph or events
+reads Queue Goblin's homelab/1 graph (apps, download clients) and problem
+events. Placement is not offered yet.
 
 Not yet: the opt-in "Test" calls, and the native Orbit
 card.
@@ -762,7 +764,21 @@ off. Ctrl-C ends it.
 
 ## Support bundle
 
-Settings > Support shows what a support bundle holds and downloads it
-(`GET /settings/support-bundle`, admin only). Attach it to a bug report.
+Settings > Support > Preview a support summary > Download support bundle
+(`GET /settings/support-bundle`, admin only). The preview page shows what
+the bundle holds first. Attach it to a bug report.
 It holds versions, counts, check results and the names of settings that
 are set, never their values, keys, addresses, paths or titles.
+
+## Known limits
+
+- **Calls per look:** with every kind of app and client set up, the first
+  look after a start makes up to 142 calls to your apps, above the
+  128-call target (it also signs in to the download clients and reads
+  some hourly checks). Later looks make about 120. Lowering the first look
+  is planned for 1.0.x.
+- **Import re-check counts and clocks:** the follow-up's "imported" count
+  compares the app's history time with Queue Goblin's own clock. Keep both
+  hosts on NTP: if the app's clock is behind, a real import shows as
+  "unconfirmed"; if it is ahead, an import made just before the re-check
+  can be counted as the re-check's.

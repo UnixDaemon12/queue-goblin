@@ -16,12 +16,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/UnixDaemon12/queue-goblin/internal/hidden"
 	"github.com/UnixDaemon12/queue-goblin/internal/journal"
 	"github.com/UnixDaemon12/queue-goblin/internal/kit"
 	"github.com/UnixDaemon12/queue-goblin/internal/redact"
 	"github.com/UnixDaemon12/queue-goblin/internal/server"
 	"github.com/UnixDaemon12/queue-goblin/internal/suite/provider"
 	"github.com/UnixDaemon12/queue-goblin/internal/suite/store"
+	"github.com/UnixDaemon12/queue-goblin/internal/suite/views"
 	"github.com/UnixDaemon12/queue-goblin/internal/vault"
 )
 
@@ -45,6 +47,10 @@ type suiteWiring struct {
 	log  *server.SuiteLog
 	off  string // why pairing is off, for the pages; "" when on
 	sock *adminSocket
+	// views serves the homelab/1 graph and events views to granted pairs
+	// (nil: not offered, as while pairing is off or its key file does not
+	// load); observe feeds it each published look.
+	views *views.Server
 	// closed: close has run (serve's finish, then its deferred call).
 	closed atomic.Bool
 }
@@ -101,6 +107,21 @@ func startSuite(getenv func(string) string, dir string, certs *certReloader, loc
 	}
 	cfg := provider.Config{Store: st, Name: "Queue Goblin", Software: suiteSoftware, Version: suiteVersion(version), Allowed: allowed,
 		TrustedProxies: proxies, Lockdown: lockdown, Audit: sw.log, Health: "/healthz"} // the descriptor's data-free probe (6.4)
+	// The homelab/1 views (graph=1, events=1), on their own per-install
+	// key file in the data directory; a key file that does not load leaves
+	// them not offered, never pairing off.
+	var vs *views.Server
+	if raw, err := server.LoadSuiteViewsKey(dir); err != nil {
+		logf("warn", "pairing: the graph and events views are not offered: %s", redact.Error(err))
+	} else {
+		// H28: the graph withheld (over its cap, or failing its
+		// self-test) is journalled once per condition.
+		vs, err = views.New(views.Config{Secret: hidden.New(string(raw)), Withheld: sw.log.GraphWithheld})
+		clear(raw)
+		if err == nil {
+			cfg.Offered, cfg.Views = provider.HomelabViews(vs)
+		}
+	}
 	if certs != nil {
 		cfg.ServedSPKI = certs.spki
 	}
@@ -109,7 +130,10 @@ func startSuite(getenv func(string) string, dir string, certs *certReloader, loc
 		logf("error", "pairing: %s", redact.Error(err))
 		return off(suiteOffRecords)
 	}
-	sw.p = p
+	sw.p, sw.views = p, vs
+	if sw.views != nil {
+		logf("info", "pairing: offers the graph and events views (homelab/1) to tools granted them")
+	}
 	sock, err := openAdminSocket(socketDir(getenv), dir, p, suitePeer, logf)
 	switch {
 	case err == nil:
@@ -124,6 +148,36 @@ func startSuite(getenv func(string) string, dir string, certs *certReloader, loc
 		logf("info", "pairing: windows open only for %s (QUEUE_GOBLIN_ALLOWED_HOSTS)", strings.Join(p.Addresses(), ", "))
 	}
 	return sw, nil
+}
+
+// observe feeds a published look to the views (no call of its own: the
+// snapshot and the configured addresses only). Nothing while the views
+// are not offered.
+func (sw *suiteWiring) observe(snap *server.Snapshot, svc *services) {
+	if sw == nil || sw.views == nil || snap == nil {
+		return
+	}
+	sw.views.Observe(server.SuiteViewInput(snap, suiteEndpoints(svc), time.Now()))
+}
+
+// suiteEndpoints are the configured apps and clients, host and port only
+// (server.SuiteEndpointOf), read from the clients the look used: their
+// settings, never a call.
+func suiteEndpoints(svc *services) []server.SuiteEndpoint {
+	if svc == nil || svc.st == nil {
+		return nil
+	}
+	var out []server.SuiteEndpoint
+	for _, c := range svc.st.clients {
+		out = append(out, server.SuiteEndpointOf(server.EndpointArr, string(c.Flavor()), c.URL()))
+	}
+	for _, c := range svc.st.dlClients {
+		out = append(out, server.SuiteEndpointOf(server.EndpointClient, string(c.Kind()), c.URL()))
+	}
+	for _, c := range svc.st.appClients {
+		out = append(out, server.SuiteEndpointOf(server.EndpointApp, string(c.Kind()), c.URL()))
+	}
+	return out
 }
 
 // close stops the admin socket and waits for the audit records queued so

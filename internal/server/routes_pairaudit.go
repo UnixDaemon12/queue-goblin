@@ -53,10 +53,17 @@ const (
 const pairingActivityShown = 20
 
 // pairedDismissPost dismisses pairing's Needs-you item up to the newest
-// alert the page showed (the form's "upto", nanoseconds since 1970).
+// alert the page showed (the form's "upto", nanoseconds since 1970). It
+// only writes the journal, so it works with pairing off too (H14): an
+// alert restored from the journal then can still be dismissed. Without a
+// pairing log at all it is an unknown path, as the other writes are.
 func (s *Server) pairedDismissPost(w http.ResponseWriter, r *http.Request, v viewer) {
+	if s.deps.Suite == nil && s.deps.SuiteLog == nil {
+		http.NotFound(w, r)
+		return
+	}
 	upto := r.PostFormValue("upto")
-	s.pairedWrite(w, r, v, "dismiss", func(*provider.Provider) (string, error) {
+	s.pairedConfirm(w, r, v, "dismiss", func(*provider.Provider) (string, error) {
 		l := s.deps.SuiteLog
 		n, err := strconv.ParseInt(upto, 10, 64)
 		if l == nil || err != nil || n <= 0 {

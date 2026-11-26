@@ -389,7 +389,7 @@ func isKeyID(s string) bool {
 // directory. On error the temporary file is removed and path is untouched.
 func writeAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, ".settings-*.tmp")
+	f, err := os.CreateTemp(dir, TempPattern)
 	if err != nil {
 		return fmt.Errorf("cannot write the settings file in %s", dir)
 	}
@@ -419,3 +419,8 @@ func writeAtomic(path string, data []byte) error {
 	syncDir(dir)
 	return nil
 }
+
+// TempPattern names writeAtomic's temporary file (an os.CreateTemp pattern),
+// beside the file it replaces in the data directory. One left by a stop
+// mid-write is removed at the next start (cmd/queue-goblin staletemp.go).
+const TempPattern = ".settings-*.tmp"

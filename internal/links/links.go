@@ -52,6 +52,11 @@ func rank(s Status) int {
 	return 0
 }
 
+// Self is the From of the links Queue Goblin's own probes report: a stored
+// and wire identifier (link keys, snoozes, metrics), so it keeps the old
+// name after the rename.
+const Self = "gluarr"
+
 // Link is one directed connection and its verdict.
 type Link struct {
 	From     string       `json:"from"`
@@ -190,7 +195,7 @@ func Worst(ls []Link) Status {
 }
 
 func queueGoblinLink(s *Service) Link {
-	l := Link{From: "gluarr", To: s.Name, Steps: s.Probe.Steps}
+	l := Link{From: Self, To: s.Name, Steps: s.Probe.Steps}
 	// A failed layer decides the verdict even above a warning (one of two
 	// addresses timing out, say); warnings stay as evidence.
 	var warns []probe.Step

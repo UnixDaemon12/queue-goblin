@@ -12,24 +12,9 @@
   <p class="summary">{{if .Off}}<span class="chip unknown"><span class="i" aria-hidden="true"></span>Off</span>{{else}}<span class="facts">{{len .Pairs}} paired{{if .Waiting}} · {{.Waiting}} waiting{{end}}{{if .Window}} · window open{{end}}</span>{{end}}</p></div></header>
 {{if .Off}}
 {{template "pairing-off" .Off}}
+{{template "pair-needs" $}}
 {{else}}
-{{with .Needs}}<section class="section" aria-labelledby="s-needs">
-  <header class="section-head"><h2 id="s-needs">Needs you</h2><span class="n">1</span></header>
-  {{if eq (len .Alerts) 1}}{{with index .Alerts 0}}<ul class="list"><li><div class="cell warn"><span class="i lead" aria-hidden="true"></span>{{template "pair-alert" .}}<span class="cell-end">{{template "chip" "warn"}}</span></div></li></ul>{{end}}{{else}}<ul class="list pairs"><li><details class="cell-fold"><summary class="cell warn"><span class="i lead" aria-hidden="true"></span>
-    <span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Facts}}</span></span>
-    <span class="cell-end">{{template "chip" "warn"}}</span></summary>
-    <ul class="list">{{range .Alerts}}
-      <li class="cell">{{template "pair-alert" .}}</li>{{end}}
-    </ul></details></li></ul>{{end}}
-  <form method="post" action="/paired/dismiss">
-    <input type="hidden" name="csrf" value="{{$.CSRF}}">
-    <input type="hidden" name="upto" value="{{.Upto}}">
-    <label for="pw-dismiss">Your Queue Goblin password</label>
-    <input id="pw-dismiss" name="password" type="password" autocomplete="current-password" required maxlength="1024"{{if eq $.Data.Wrong "dismiss"}} aria-invalid="true" aria-describedby="pw-dismiss-err">
-    <p class="field-error" id="pw-dismiss-err">Not the right password.</p>{{else}}>{{end}}
-    <div class="form-actions"><button type="submit" class="ghost small">Dismiss</button></div>
-  </form>
-</section>{{end}}
+{{template "pair-needs" $}}
 <section class="section" aria-labelledby="s-pairs">
   <header class="section-head"><h2 id="s-pairs">Paired</h2>{{with .Pairs}}<span class="n">{{len .}}</span>{{end}}<span class="tools"><a href="/pairing">Pair a tool</a></span></header>
   {{if .Pairs}}<ul class="list pairs">{{range .Pairs}}
@@ -92,3 +77,22 @@
     <p>docs/install.md says where to keep it.</p>
   </details>
 </article>{{end}}
+
+{{/* Needs you with Dismiss, shown with pairing off too (H14). */}}
+{{define "pair-needs"}}{{with .Data.Needs}}<section class="section" aria-labelledby="s-needs">
+  <header class="section-head"><h2 id="s-needs">Needs you</h2><span class="n">1</span></header>
+  {{if eq (len .Alerts) 1}}{{with index .Alerts 0}}<ul class="list"><li><div class="cell warn"><span class="i lead" aria-hidden="true"></span>{{template "pair-alert" .}}<span class="cell-end">{{template "chip" "warn"}}</span></div></li></ul>{{end}}{{else}}<ul class="list pairs"><li><details class="cell-fold"><summary class="cell warn"><span class="i lead" aria-hidden="true"></span>
+    <span class="cell-main"><span class="cell-title">{{.Title}}</span><span class="cell-sub">{{.Facts}}</span></span>
+    <span class="cell-end">{{template "chip" "warn"}}</span></summary>
+    <ul class="list">{{range .Alerts}}
+      <li class="cell">{{template "pair-alert" .}}</li>{{end}}
+    </ul></details></li></ul>{{end}}
+  <form method="post" action="/paired/dismiss">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="upto" value="{{.Upto}}">
+    <label for="pw-dismiss">Your Queue Goblin password</label>
+    <input id="pw-dismiss" name="password" type="password" autocomplete="current-password" required maxlength="1024"{{if eq $.Data.Wrong "dismiss"}} aria-invalid="true" aria-describedby="pw-dismiss-err">
+    <p class="field-error" id="pw-dismiss-err">Not the right password.</p>{{else}}>{{end}}
+    <div class="form-actions"><button type="submit" class="ghost small">Dismiss</button></div>
+  </form>
+</section>{{end}}{{end}}

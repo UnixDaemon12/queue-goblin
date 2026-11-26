@@ -22,6 +22,12 @@ import (
 // too, so an app that stays slow becomes its new usual: after about 8
 // looks in a row (half of slowWindow) it is no longer called slow.
 //
+// Transport counters (F12, H05): the response bytes Queue Goblin read and
+// the new connections it opened, by kind, since start and in the latest
+// look. Bytes are counted as a connector reads an answer's body (after
+// any gzip the transport undid); a new connection is one a call had to
+// open rather than reuse (Trace). Again by kind only.
+//
 // Errors are every failed call and every HTTP answer of 400 or above,
 // including answers a connector expects and handles, such as a session
 // handshake or a probe of a closed endpoint; a healthy setup can show
@@ -55,6 +61,8 @@ const (
 type AppCalls struct {
 	Kind                       string
 	Requests, Errors, Timeouts uint64        // since Queue Goblin started
+	Bytes, NewConns            uint64        // response bytes read and new connections, since Queue Goblin started
+	LookBytes, LookConns       uint64        // the same in the look that just ended
 	Latest                     time.Duration // the longest call since the look before; 0 when none
 	Usually                    time.Duration // the median of Latest over recent looks; 0 until slowMinRef looks
 	SlowRun                    int           // slow looks in a row, up to this one
@@ -69,6 +77,8 @@ type Stats struct {
 
 type kindStats struct {
 	requests, errors, timeouts uint64
+	bytes, conns               uint64        // since start
+	lookBytes, lookConns       uint64        // since the last EndLook
 	longest                    time.Duration // since the last EndLook
 	called                     bool          // a call was timed since the last EndLook
 	ring                       []time.Duration
@@ -121,14 +131,7 @@ func (s *Stats) Record(kind string, status int, err error, took time.Duration) {
 	o := outcomeOf(status, err)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.kinds == nil {
-		s.kinds = map[string]*kindStats{}
-	}
-	k := s.kinds[kind]
-	if k == nil {
-		k = &kindStats{}
-		s.kinds[kind] = k
-	}
+	k := s.kindOf(kind)
 	add := func(n *uint64) {
 		if *n < maxCount {
 			*n++
@@ -147,6 +150,54 @@ func (s *Stats) Record(kind string, status int, err error, took time.Duration) {
 	}
 }
 
+// kindOf is kind's counters, made on first use. The caller holds mu.
+func (s *Stats) kindOf(kind string) *kindStats {
+	if s.kinds == nil {
+		s.kinds = map[string]*kindStats{}
+	}
+	k := s.kinds[kind]
+	if k == nil {
+		k = &kindStats{}
+		s.kinds[kind] = k
+	}
+	return k
+}
+
+// saturating adds n to *v, stopping at maxCount rather than wrapping.
+func saturating(v *uint64, n uint64) {
+	if n > maxCount-*v {
+		*v = maxCount
+		return
+	}
+	*v += n
+}
+
+// AddBytes counts n response bytes read from kind. A kind not in AppKinds
+// is ignored.
+func (s *Stats) AddBytes(kind string, n int) {
+	if n <= 0 || !appKind(kind) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := s.kindOf(kind)
+	saturating(&k.bytes, uint64(n))
+	saturating(&k.lookBytes, uint64(n))
+}
+
+// AddConn counts one new connection to kind. A kind not in AppKinds is
+// ignored.
+func (s *Stats) AddConn(kind string) {
+	if !appKind(kind) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := s.kindOf(kind)
+	saturating(&k.conns, 1)
+	saturating(&k.lookConns, 1)
+}
+
 // EndLook judges the look that just ended for every kind called in it and
 // starts the next. A kind not called in it is not slow.
 func (s *Stats) EndLook() []AppCalls {
@@ -154,7 +205,9 @@ func (s *Stats) EndLook() []AppCalls {
 	defer s.mu.Unlock()
 	out := make([]AppCalls, 0, len(s.kinds))
 	for kind, k := range s.kinds {
-		a := AppCalls{Kind: kind, Requests: k.requests, Errors: k.errors, Timeouts: k.timeouts}
+		a := AppCalls{Kind: kind, Requests: k.requests, Errors: k.errors, Timeouts: k.timeouts,
+			Bytes: k.bytes, NewConns: k.conns, LookBytes: k.lookBytes, LookConns: k.lookConns}
+		k.lookBytes, k.lookConns = 0, 0
 		if !k.called {
 			k.run = 0
 		} else {

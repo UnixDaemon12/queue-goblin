@@ -6,14 +6,28 @@ import (
 	"strings"
 	"time"
 
+	"github.com/UnixDaemon12/queue-goblin/internal/auth"
 	"github.com/UnixDaemon12/queue-goblin/internal/datafmt"
+	"github.com/UnixDaemon12/queue-goblin/internal/digest"
+	"github.com/UnixDaemon12/queue-goblin/internal/forecast"
 	"github.com/UnixDaemon12/queue-goblin/internal/journal"
+	"github.com/UnixDaemon12/queue-goblin/internal/server"
+	"github.com/UnixDaemon12/queue-goblin/internal/snooze"
+	"github.com/UnixDaemon12/queue-goblin/internal/suite/store"
+	"github.com/UnixDaemon12/queue-goblin/internal/vault"
 )
 
 // staleTempPatterns are the temporary files Queue Goblin writes straight
-// into the data directory and renames into place (finding F4). A stop in
-// between (SIGKILL, power loss) leaves one behind; nothing ever reads it.
-var staleTempPatterns = []string{datafmt.TempPattern, journal.TempPattern}
+// into the data directory and renames into place (findings F4, H15/H22):
+// the format marker, the journal, the sealed settings, the admin password
+// hash, the pairing records, the snoozes, the digest state, the forecast
+// samples and the two key files. A stop in between (SIGKILL, power loss)
+// leaves one behind; nothing ever reads it. Each package exports its
+// pattern; a new writer adds its own here.
+var staleTempPatterns = []string{
+	datafmt.TempPattern, journal.TempPattern, vault.TempPattern, auth.TempPattern, store.TempPattern,
+	snooze.TempPattern, digest.TempPattern, forecast.TempPattern, server.LabelKeyTempPattern, server.ViewsKeyTempPattern,
+}
 
 // staleTempMinAge: a temporary file changed more recently than this is
 // left alone. Nothing locks the data directory, so a second start on it
@@ -23,13 +37,16 @@ var staleTempPatterns = []string{datafmt.TempPattern, journal.TempPattern}
 const staleTempMinAge = time.Minute
 
 // staleTemp reports whether name is one of staleTempPatterns as
-// os.CreateTemp makes it: the prefix, then the random part, which is
-// digits only.
+// os.CreateTemp makes it: the part before the *, then the random part,
+// which is digits only, then the part after the * (".tmp" or nothing).
 func staleTemp(name string) bool {
 	for _, p := range staleTempPatterns {
-		prefix := strings.TrimSuffix(p, "*")
+		prefix, suffix, _ := strings.Cut(p, "*")
 		rest, ok := strings.CutPrefix(name, prefix)
-		if ok && rest != "" && strings.Trim(rest, "0123456789") == "" {
+		if !ok {
+			continue
+		}
+		if rest, ok = strings.CutSuffix(rest, suffix); ok && rest != "" && strings.Trim(rest, "0123456789") == "" {
 			return true
 		}
 	}
