@@ -421,12 +421,3 @@ func (t *Tracker) prune(now time.Time) {
 		delete(t.seen, k)
 	}
 }
-
-func (t *Tracker) size() int {
-	t.lock()
-	defer t.unlock()
-	if t == nil {
-		return 0
-	}
-	return len(t.seen)
-}

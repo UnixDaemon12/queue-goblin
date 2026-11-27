@@ -5,6 +5,12 @@
 #   docker compose up -d --build
 #   docker compose logs queue-goblin     # shows the one-time setup code on first start
 #
+# To stamp the source commit into `queue-goblin version` and the support
+# bundle (the build has no .git to ask), set COMMIT when you build; without
+# it the commit shows as unknown:
+#   COMMIT=$(git rev-parse HEAD) docker compose up -d --build   # a git checkout
+#   COMMIT=$(cat COMMIT) docker compose up -d --build           # a release copy
+#
 # Signing in needs HTTPS through your reverse proxy (QUEUE_GOBLIN_TRUSTED_PROXIES
 # below), or QUEUE_GOBLIN_ALLOW_HTTP on a network you trust: through Docker's port
 # mapping the browser does not count as this machine.
@@ -17,7 +23,10 @@
 
 services:
   queue-goblin:
-    build: .
+    build:
+      context: .
+      # The source commit, from COMMIT (see the top of this file).
+      args: {COMMIT: "${COMMIT:-unknown}"}
     image: queue-goblin:local
     restart: unless-stopped
     read_only: true

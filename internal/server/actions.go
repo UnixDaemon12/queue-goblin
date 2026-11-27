@@ -508,12 +508,6 @@ func (f *flashStore) drop(key string) {
 	delete(f.by, key)
 }
 
-func (f *flashStore) sessions() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.by)
-}
-
 func (f *flashStore) sweepLocked(now time.Time) {
 	for k, ns := range f.by {
 		if ns = slices.DeleteFunc(ns, func(n flashNote) bool { return !now.Before(n.at.Add(flashLife)) }); len(ns) == 0 {

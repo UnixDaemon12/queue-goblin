@@ -187,12 +187,6 @@ func isASCII(s string) bool {
 	return true
 }
 
-// termMatches applies one release-profile term to a release name; ok is
-// false when it cannot be evaluated (see compileTerm).
-func termMatches(t, release string) (match, ok bool) {
-	return compileTerm(t).matches(release)
-}
-
 // termChecker applies the terms of one dry run: each distinct term is
 // compiled once, at most maxTotalTerms are applied, and none once ctx is
 // done.

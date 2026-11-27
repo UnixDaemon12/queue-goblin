@@ -313,12 +313,6 @@ func (l *Limiter) AllowPreview(session string) *Refusal {
 	return nil
 }
 
-func (l *Limiter) previewSessions() int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.previews)
-}
-
 // StartPoller takes one of MaxPollers follow-up slots. stop gives it back;
 // calling stop again does nothing.
 func (l *Limiter) StartPoller() (stop func(), ok bool) {

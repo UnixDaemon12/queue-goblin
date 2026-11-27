@@ -242,12 +242,6 @@ func (s *TicketStore) DropSession(session string) {
 	}
 }
 
-func (s *TicketStore) count() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.by)
-}
-
 // findLocked gives session's ticket for token, or nil.
 func (s *TicketStore) findLocked(token, session string) *ticket {
 	if session == "" || !validTicket(token) {

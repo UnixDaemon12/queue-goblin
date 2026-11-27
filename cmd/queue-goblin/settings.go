@@ -23,16 +23,10 @@ import (
 // the master key, in the data directory.
 const settingsFile = "settings.json"
 
-// openVault loads the master key and the saved settings. A missing key
+// openVaultKey loads the master key and the saved settings. A missing key
 // file is created when its folder allows it. What goes wrong is returned
-// as a problem for the Settings page, not as a reason to stop: Queue Goblin still
-// runs on its environment.
-func openVault(getenv func(string) string, dataDir string, logf func(string, string, ...any)) (*vault.Store, string) {
-	store, problem, _ := openVaultKey(getenv, dataDir, logf)
-	return store, problem
-}
-
-// openVaultKey is openVault that also returns the master key's Mark, for
+// as a problem for the Settings page, not as a reason to stop: Queue Goblin
+// still runs on its environment. It also returns the master key's Mark, for
 // the role check (keyRoles): also when the key is refused (its file open to
 // other users, or the key pasted in the setting) or the saved settings then
 // do not open. It is the zero Mark when no key file was read.

@@ -160,6 +160,9 @@ listed below is closed by default.
 - Redirects are never followed, so a redirect cannot carry a key away.
 - Alerts to a destination outside your LAN are brief by default: counts
   only, with no names, paths or hosts.
+- Automatic full alerts use only checked LAN addresses for their actual
+  connections. If a local destination's DNS changes to a public address,
+  delivery fails; check the address or choose brief messages.
 
 ## Fix-it actions
 
@@ -210,6 +213,11 @@ it is built. Details: [docs/actions.md](docs/actions.md).
   page; the record stays, and a new event raises the alert again.
 - After restoring a backup, repeat every revocation and Disconnect all
   made since the backup.
+- Approve only tools you trust. A compromised paired tool can report a
+  rollback and freeze all pairings, even without a data grant. This stops
+  access, does not grant it, and records the reporting key in the audit.
+  Recovery requires pairing again. This is the shared protocol's tradeoff
+  for detecting a restore that could bring revoked access back.
 
 ## Support bundle and demo
 

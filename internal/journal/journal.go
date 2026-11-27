@@ -368,6 +368,10 @@ var (
 	openAppend = regfile.OpenAppend
 )
 
+// closeAppended closes the events file after an append; a variable so a
+// test can make the close fail after the write went through.
+var closeAppended = (*os.File).Close
+
 // Journal is safe for concurrent use.
 type Journal struct {
 	mu sync.Mutex
@@ -789,7 +793,13 @@ func (j *Journal) write(w pending) error {
 		j.logf("warn", "journal: cannot append events: %v", err)
 		return err
 	}
-	return f.Close()
+	// The lines are in the file once Write returns: a restart reads them
+	// back. A close that fails after that does not unwrite them, so the
+	// events stay kept and the write counts as done; the failure is logged.
+	if err := closeAppended(f); err != nil {
+		j.logf("warn", "journal: events written, but closing the file failed: %v", err)
+	}
+	return nil
 }
 
 // rewrite replaces the events file with all, the events kept: the newest

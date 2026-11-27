@@ -346,12 +346,6 @@ func failReply(err error) sockReply { return sockReply{Error: redact.Error(err)}
 
 func okReply(msg string) sockReply { return sockReply{OK: true, Message: msg} }
 
-// sockCommands are the commands the admin socket knows, each in the
-// tested socket inventory with an allowed and a refused peer (pairing
-// spec 7, 10). handle answers anything else as
-// unknown.
-var sockCommands = []string{"open", "close", "list", "show", "approve", "deny", "grant", "reverse", "revoke", "resume", "disconnect-all"}
-
 // handle runs one command for the CLI (provider.ViaCLI: allowed under
 // lockdown, no HTTPS needed: the socket's peer check stands in for the
 // password and the CSRF token).

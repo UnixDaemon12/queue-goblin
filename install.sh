@@ -391,11 +391,10 @@ snapshot_take() {
 		rm -rf -- "$e" || return 1
 	done
 	[[ $ts =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || return 1
-	ver=""
-	if [ -f "$s_bin" ] && [ -x "$s_bin" ] && ! is_shim "$s_bin"; then
-		ver=$({ "$s_bin" version 2>/dev/null || true; } | head -n 1)
-	fi
-	ver=$(printf '%s' "$ver" | tr -c 'A-Za-z0-9._+-' '_' | cut -c1-40)
+	# A snapshot copies the installed program; it must not execute it as root
+	# just for an optional label. Legacy rename reaches here before account
+	# validation and privilege helpers, so use the existing unknown fallback.
+	ver=unknown
 	name=$ts-${ver:-unknown}
 	if compgen -G "$SNAPS/$ts-*" >/dev/null; then
 		say "A snapshot from this second ($ts) is already in $SNAPS; run this again in a moment." >&2
@@ -1724,14 +1723,103 @@ setting_key() {
 	printf '%s' "$app" | tr '[:upper:]' '[:lower:]'
 }
 
+# The account and group databases, with or without getent.
+passwd_db() { getent passwd 2>/dev/null || cat /etc/passwd; }
+group_db() { getent group 2>/dev/null || cat /etc/group; }
+queue_goblin_entry() { getent passwd queue-goblin 2>/dev/null || awk -F: '$1 == "queue-goblin"' /etc/passwd; }
+
+# check_existing_account accepts a queue-goblin account that is already there only
+# if it is a system account with no login shell: whoever could log in as it
+# could read Queue Goblin's data and keys.
+check_existing_account() {
+	local entry uid shell sysmax
+	entry=$(queue_goblin_entry)
+	uid=$(printf '%s' "$entry" | cut -d: -f3)
+	shell=$(printf '%s' "$entry" | cut -d: -f7)
+	sysmax=$(awk '$1 == "SYS_UID_MAX" { print $2 }' /etc/login.defs 2>/dev/null || true)
+	case $sysmax in "" | *[!0-9]*) sysmax=999 ;; esac
+	case $uid in "" | *[!0-9]*) die "cannot read the queue-goblin account; remove it, then run this again" ;; esac
+	if [ "$uid" -eq 0 ] || [ "$uid" -gt "$sysmax" ]; then
+		die "an account named queue-goblin exists and is not a system account (user ID $uid); remove it or rename it, then run this again"
+	fi
+	case $shell in
+	*/nologin | */false) ;;
+	*) die "the queue-goblin account has a login shell (${shell:-/bin/sh}); Queue Goblin's account must have none. Set its shell to $nologin or remove it, then run this again" ;;
+	esac
+}
+
+# check_account_ids accepts the queue-goblin account, new or existing, only if it
+# shares its IDs with no one: its group is queue-goblin, no other group has that
+# group's ID, no other account is in the group or has it as its primary
+# group, and no other account has its user ID. The group can read the
+# settings (and, with an older systemd, the keys), and an account with
+# Queue Goblin's user ID is Queue Goblin.
+check_account_ids() {
+	local entry uid gid others
+	entry=$(queue_goblin_entry)
+	uid=$(printf '%s' "$entry" | cut -d: -f3)
+	gid=$(printf '%s' "$entry" | cut -d: -f4)
+	case $uid:$gid in *[!0-9:]* | :* | *:) die "cannot read the queue-goblin account; remove it, then run this again" ;; esac
+	[ "$(id -gn queue-goblin 2>/dev/null || true)" = queue-goblin ] ||
+		die "the queue-goblin account's group is not queue-goblin; remove the account, then run this again"
+	others=$(group_db | awk -F: -v g="$gid" '$3 == g && $1 != "queue-goblin" { printf "%s%s", s, $1; s = "," }')
+	[ -z "$others" ] ||
+		die "other groups have the queue-goblin group's ID $gid ($others), so their members could read Queue Goblin's settings and keys; remove them or give them another ID, then run this again"
+	others=$(group_db | awk -F: -v g="$gid" '$3 == g {
+		n = split($4, m, ",")
+		for (i = 1; i <= n; i++) if (m[i] != "" && m[i] != "queue-goblin") { printf "%s%s", s, m[i]; s = "," }
+	}')
+	[ -z "$others" ] ||
+		die "the queue-goblin group has other members ($others), who could read Queue Goblin's settings and keys; take them out of it, then run this again"
+	others=$(passwd_db | awk -F: -v g="$gid" '$4 == g && $1 != "queue-goblin" { printf "%s%s", s, $1; s = "," }')
+	[ -z "$others" ] ||
+		die "other accounts have the queue-goblin group as their primary group ($others), so they could read Queue Goblin's settings and keys; give them another group, then run this again"
+	others=$(passwd_db | awk -F: -v u="$uid" '$3 == u && $1 != "queue-goblin" { printf "%s%s", s, $1; s = "," }')
+	[ -z "$others" ] ||
+		die "other accounts have the queue-goblin account's user ID $uid ($others), so they are Queue Goblin; remove them or give them another ID, then run this again"
+}
+
+# as_queue-goblin runs a command as Queue Goblin's own user (runuser, or setpriv where
+# runuser is missing), so what it writes is that user's and no chown
+# follows that a planted link could redirect. Without either it returns
+# 127, as for a missing command: trying again cannot help.
+as_queue-goblin() {
+	if command -v runuser >/dev/null 2>&1; then
+		runuser -u queue-goblin -g queue-goblin -G queue-goblin -- "$@"
+	elif command -v setpriv >/dev/null 2>&1; then
+		setpriv --reuid=queue-goblin --regid=queue-goblin --clear-groups --no-new-privs "$@"
+	else
+		say "Neither runuser nor setpriv is here to run the program as the queue-goblin user." >&2
+		return 127
+	fi
+}
+
+# Refuse before an install probe or a restore changes the live installation.
+check_privilege_tool() {
+	if ! command -v runuser >/dev/null 2>&1 && ! command -v setpriv >/dev/null 2>&1; then
+		die "Neither runuser nor setpriv is here to run the program as the queue-goblin user; install util-linux and run this again. The program was not run."
+	fi
+}
+
+# A candidate's read-only probes get no inherited installer environment.
+# A shell separates the executable from env's NAME=value parsing even when
+# TMPDIR holds an equals sign. The program and staging folder stay root-owned.
+probe_queue_goblin() {
+	# shellcheck disable=SC2016 # The child shell expands its own arguments.
+	as_queue-goblin env -i PATH=/usr/bin:/bin HOME="$DATA" \
+		QUEUE_GOBLIN_LISTEN="${probe_listen:-}" QUEUE_GOBLIN_TLS_CERT_FILE="${probe_tls:-}" \
+		/bin/sh -c 'exec "$0" "$@"' "$@"
+}
+
 # service_up waits up to 20 seconds for Queue Goblin to answer its health
 # check, where the settings say it listens.
 service_up() {
-	local listen
-	listen=$(get_setting QUEUE_GOBLIN_LISTEN)
+	local probe_listen probe_tls
+	probe_listen=$(get_setting QUEUE_GOBLIN_LISTEN)
+	probe_listen=${probe_listen:-:8484}
+	probe_tls=$(get_setting QUEUE_GOBLIN_TLS_CERT_FILE)
 	for _ in $(seq 1 20); do
-		if QUEUE_GOBLIN_LISTEN=${listen:-:8484} QUEUE_GOBLIN_TLS_CERT_FILE=$(get_setting QUEUE_GOBLIN_TLS_CERT_FILE) \
-			"$BIN" healthcheck >/dev/null 2>&1; then
+		if probe_queue_goblin "$BIN" healthcheck >/dev/null 2>&1; then
 			return 0
 		fi
 		sleep 1
@@ -1859,6 +1947,10 @@ restore_snapshot() {
 	# rename-compat: end
 	[ "$layout" = queue-goblin ] || die "the snapshot $name names no layout this script knows; nothing was changed"
 	id queue-goblin >/dev/null 2>&1 || die "the queue-goblin account is gone: install Queue Goblin first (sudo $self), then restore; nothing was changed"
+	nologin=$(command -v nologin || echo /usr/sbin/nologin)
+	check_existing_account
+	check_account_ids
+	check_privilege_tool
 	if [ "$keys" = files ] && [ ! -d "$SECRETS" ]; then
 		die "the snapshot $name is from when keys were files in $SECRETS, but they were moved into encrypted credentials since, and a snapshot never holds key files: its settings would name keys that are gone; nothing was changed"
 	fi
@@ -2061,9 +2153,15 @@ else
 	version=$(git -C "$HERE" describe --always --dirty 2>/dev/null || echo dev)
 fi
 ldflags="-s -w -X main.version=$version"
-# Built from a git checkout (no VERSION file), the commit goes in too, for
-# `queue-goblin version` and the support bundle: only a plain hex id.
-if [ ! -f "$HERE/VERSION" ]; then
+# The commit goes in too, for `queue-goblin version` and the support
+# bundle: from the COMMIT file an exported copy carries beside VERSION, or
+# else from git in a checkout (no VERSION file). Only a plain hex id.
+if [ -f "$HERE/COMMIT" ]; then
+	commit=$(head -n 1 -- "$HERE/COMMIT" | tr -d '\r')
+	[[ $commit =~ ^[0-9a-f]{7,64}$ ]] ||
+		die "COMMIT in $HERE does not hold a commit id (7 to 64 of 0-9 and a-f, on its first line); fix it or remove it, then run this again; nothing was changed"
+	ldflags="$ldflags -X main.commit=$commit"
+elif [ ! -f "$HERE/VERSION" ]; then
 	commit=$(git -C "$HERE" rev-parse HEAD 2>/dev/null || true)
 	if [[ $commit =~ ^[0-9a-f]{7,64}$ ]]; then
 		ldflags="$ldflags -X main.commit=$commit"
@@ -2085,10 +2183,6 @@ elif [ -f "$HERE/go.mod" ] && command -v docker >/dev/null; then
 else
 	die "install Go 1.27 or newer, or Docker, and run this again. Or use the container (docs/install.md)."
 fi
-"$tmp/queue-goblin" help >/dev/null 2>&1 ||
-	die "the new program does not run from $tmp: it is for another kind of machine, or that folder does not allow running programs (noexec). For noexec, run this again with TMPDIR set to a folder that allows them and that the queue-goblin user can reach, for example: sudo env TMPDIR=/var/tmp bash $self"
-# Only the first line: a build that knows its commit prints it on a second.
-version=$({ "$tmp/queue-goblin" version 2>/dev/null || true; } | head -n 1 | grep . || printf '%s' "$version")
 # Whether this run upgrades an install (a unit, a program or data are
 # here), with another program: judged now, before this run makes folders
 # or sets a password. It then takes a snapshot below.
@@ -2107,62 +2201,6 @@ fi
 
 # --- user and folders ---------------------------------------------------------
 
-# The account and group databases, with or without getent.
-passwd_db() { getent passwd 2>/dev/null || cat /etc/passwd; }
-group_db() { getent group 2>/dev/null || cat /etc/group; }
-queue_goblin_entry() { getent passwd queue-goblin 2>/dev/null || awk -F: '$1 == "queue-goblin"' /etc/passwd; }
-
-# check_existing_account accepts a queue-goblin account that is already there only
-# if it is a system account with no login shell: whoever could log in as it
-# could read Queue Goblin's data and keys.
-check_existing_account() {
-	local entry uid shell sysmax
-	entry=$(queue_goblin_entry)
-	uid=$(printf '%s' "$entry" | cut -d: -f3)
-	shell=$(printf '%s' "$entry" | cut -d: -f7)
-	sysmax=$(awk '$1 == "SYS_UID_MAX" { print $2 }' /etc/login.defs 2>/dev/null || true)
-	case $sysmax in "" | *[!0-9]*) sysmax=999 ;; esac
-	case $uid in "" | *[!0-9]*) die "cannot read the queue-goblin account; remove it, then run this again" ;; esac
-	if [ "$uid" -eq 0 ] || [ "$uid" -gt "$sysmax" ]; then
-		die "an account named queue-goblin exists and is not a system account (user ID $uid); remove it or rename it, then run this again"
-	fi
-	case $shell in
-	*/nologin | */false) ;;
-	*) die "the queue-goblin account has a login shell (${shell:-/bin/sh}); Queue Goblin's account must have none. Set its shell to $nologin or remove it, then run this again" ;;
-	esac
-}
-
-# check_account_ids accepts the queue-goblin account, new or existing, only if it
-# shares its IDs with no one: its group is queue-goblin, no other group has that
-# group's ID, no other account is in the group or has it as its primary
-# group, and no other account has its user ID. The group can read the
-# settings (and, with an older systemd, the keys), and an account with
-# Queue Goblin's user ID is Queue Goblin.
-check_account_ids() {
-	local entry uid gid others
-	entry=$(queue_goblin_entry)
-	uid=$(printf '%s' "$entry" | cut -d: -f3)
-	gid=$(printf '%s' "$entry" | cut -d: -f4)
-	case $uid:$gid in *[!0-9:]* | :* | *:) die "cannot read the queue-goblin account; remove it, then run this again" ;; esac
-	[ "$(id -gn queue-goblin 2>/dev/null || true)" = queue-goblin ] ||
-		die "the queue-goblin account's group is not queue-goblin; remove the account, then run this again"
-	others=$(group_db | awk -F: -v g="$gid" '$3 == g && $1 != "queue-goblin" { printf "%s%s", s, $1; s = "," }')
-	[ -z "$others" ] ||
-		die "other groups have the queue-goblin group's ID $gid ($others), so their members could read Queue Goblin's settings and keys; remove them or give them another ID, then run this again"
-	others=$(group_db | awk -F: -v g="$gid" '$3 == g {
-		n = split($4, m, ",")
-		for (i = 1; i <= n; i++) if (m[i] != "" && m[i] != "queue-goblin") { printf "%s%s", s, m[i]; s = "," }
-	}')
-	[ -z "$others" ] ||
-		die "the queue-goblin group has other members ($others), who could read Queue Goblin's settings and keys; take them out of it, then run this again"
-	others=$(passwd_db | awk -F: -v g="$gid" '$4 == g && $1 != "queue-goblin" { printf "%s%s", s, $1; s = "," }')
-	[ -z "$others" ] ||
-		die "other accounts have the queue-goblin group as their primary group ($others), so they could read Queue Goblin's settings and keys; give them another group, then run this again"
-	others=$(passwd_db | awk -F: -v u="$uid" '$3 == u && $1 != "queue-goblin" { printf "%s%s", s, $1; s = "," }')
-	[ -z "$others" ] ||
-		die "other accounts have the queue-goblin account's user ID $uid ($others), so they are Queue Goblin; remove them or give them another ID, then run this again"
-}
-
 nologin=$(command -v nologin || echo /usr/sbin/nologin)
 if id queue-goblin >/dev/null 2>&1; then
 	check_existing_account
@@ -2173,6 +2211,14 @@ else
 fi
 # A new account too: useradd may give it IDs that other entries already use.
 check_account_ids
+# Run candidate code only after validating the unprivileged account.
+check_privilege_tool
+chmod 0711 "$tmp"
+{ [ -x "$tmp/queue-goblin" ] && chmod 0755 "$tmp/queue-goblin" &&
+	probe_queue_goblin "$tmp/queue-goblin" help >/dev/null 2>&1; } ||
+	die "the new program does not run from $tmp: it is for another kind of machine, or that folder does not allow running programs (noexec). For noexec, run this again with TMPDIR set to a folder that allows them and that the queue-goblin user can reach, for example: sudo env TMPDIR=/var/tmp bash $self"
+# Only the first line: a build that knows its commit prints it on a second.
+version=$({ probe_queue_goblin "$tmp/queue-goblin" version 2>/dev/null || true; } | head -n 1 | grep . || printf '%s' "$version")
 install -d -m 0750 -o root -g queue-goblin "$ETC"
 install -d -m 0700 -o queue-goblin -g queue-goblin "$DATA"
 
@@ -2180,21 +2226,6 @@ new=0
 [ -f "$ENVF" ] || new=1
 
 # --- the admin password, before anything is installed ---------------------------
-
-# as_queue-goblin runs a command as Queue Goblin's own user (runuser, or setpriv where
-# runuser is missing), so what it writes is that user's and no chown
-# follows that a planted link could redirect. Without either it returns
-# 127, as for a missing command: trying again cannot help.
-as_queue-goblin() {
-	if command -v runuser >/dev/null 2>&1; then
-		runuser -u queue-goblin -- "$@"
-	elif command -v setpriv >/dev/null 2>&1; then
-		setpriv --reuid=queue-goblin --regid=queue-goblin --init-groups "$@"
-	else
-		say "Neither runuser nor setpriv is here to set the password as the queue-goblin user." >&2
-		return 127
-	fi
-}
 
 # A first install on a terminal asks for the admin password before it
 # installs anything. The new program sets it from the script's temporary
@@ -2446,7 +2477,7 @@ if [ "$mode" = gui ]; then
 	say "             Open it and add your apps under Settings."
 fi
 if [ ! -f "$DATA/admin.json" ]; then
-	say "  Setup code: sudo env QUEUE_GOBLIN_DATA_DIR=$DATA $BIN setup-code"
+	say "  Setup code: sudo -u queue-goblin env QUEUE_GOBLIN_DATA_DIR=$DATA $BIN setup-code"
 	say "             (or the newest line of: sudo journalctl -u queue-goblin | grep 'one-time setup code')"
 fi
 if ! grep -Eiq '^QUEUE_GOBLIN_(ALLOW_HTTP=(1|true|yes|on)[[:space:]]*$|TRUSTED_PROXIES=.|TLS_CERT_FILE=.)' "$ENVF"; then

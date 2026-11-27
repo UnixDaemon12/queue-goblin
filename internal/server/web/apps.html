@@ -90,7 +90,7 @@
 {{with $b.Add}}
 <section class="section" id="add" aria-labelledby="s-add">
   <details class="cell-fold"><summary class="cell"><span class="i lead i-gear" aria-hidden="true"></span><span class="cell-main"><span class="cell-title" id="s-add">{{if $b.Count}}Add more apps{{else}}Add apps{{end}}</span></span> <span class="cell-end"><span class="n">{{len .}}</span></span></summary>
-  <div class="fold-body">{{range .}}<p>{{if settingsOn}}<a href="/settings/app?id={{.ID}}">{{.Name}}</a>{{with .Where}} · {{.}}{{end}}{{else}}{{.Name}}: <span class="mono">{{.Settings}}</span>{{end}}</p>{{end}}
+  <div class="fold-body">{{range .}}<p>{{if settingsOn}}<a href="/settings/app?id={{.ID}}">{{.Name}}</a>{{else}}{{.Name}}: <span class="mono">{{.Settings}}</span>{{end}}</p>{{end}}
   {{if not settingsOn}}<p>Add the settings to the environment and restart it. docs/install.md has every step.</p>{{end}}</div>
   </details>
 </section>

@@ -447,6 +447,9 @@ func (n *Notifier) brief(ctx context.Context) bool {
 // is bounded by ctx and by resolveTimeout, and its answer is kept; a name
 // that does not resolve in time counts as outside the LAN. A lookup cut
 // short by ctx counts as outside for this caller only, and is not kept.
+// Automatic full messages also check and pin the dial address on every
+// new connection (lanTransport); cached classification cannot authorize
+// sending private text to a later public DNS answer.
 func (n *Notifier) modeOf(ctx context.Context) Mode {
 	if m := n.mode.Load(); m != nil {
 		return *m
@@ -1076,6 +1079,9 @@ func (n *Notifier) release(slot time.Time) {
 }
 
 func (n *Notifier) deliver(ctx context.Context, m Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// Gotify refuses an empty message, and ntfy shows "triggered": one
 	// short alert is its title, so the title is the text too.
 	text := m.Body
@@ -1123,7 +1129,11 @@ func (n *Notifier) deliver(ctx context.Context, m Message) error {
 	req.Header = hdr
 	req.Header.Set("Content-Type", ctype)
 	start := time.Now()
-	resp, err := n.hc.Do(req)
+	hc := *n.hc
+	if n.cfg.BriefOutsideLAN && !n.brief(ctx) {
+		hc.Transport = lanTransport
+	}
+	resp, err := hc.Do(req)
 	calllog.CallHost(n.cfg.Kind, req, resp, err, start) // the path can be a secret
 	if err != nil {
 		var ue *url.Error

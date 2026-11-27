@@ -43,13 +43,6 @@ const (
 	ReasonBackwards   = "backwards"
 )
 
-// pairingAnswers is every reason code above: the pairing answers of 6.2
-// and 6.7, which a walk fails with whatever the status. None equals a
-// handler code, a reserved reason, a refusal code or a walk reason of the
-// homelab/1 vectors (set 2, 3.3); a test holds the list to that.
-var pairingAnswers = []string{ReasonRotatedAway, ReasonRevoked, ReasonTime, ReasonStarting, ReasonReplay, ReasonBusy,
-	ReasonFrozen, ReasonDormant, ReasonReplaced, ReasonRePair, ReasonAddress, ReasonEpoch, ReasonNoGrant, ReasonBackwards}
-
 // Response is a signed response's frame (6.3), field by field, but the
 // request hash, which the consumer computes from its own request, and the
 // ciphertext hash, which comes from the body.

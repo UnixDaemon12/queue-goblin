@@ -316,12 +316,8 @@ func (c *certReloader) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	return &cert, nil
 }
 
-func runServe(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
-	return runServeNotice(args, getenv, stdout, stderr, "")
-}
-
-// runServeNotice is runServe that logs notice (renameNotice) once, at
-// warn, when it is not "".
+// runServeNotice runs queue-goblin serve, and logs notice (renameNotice)
+// once, at warn, when it is not "".
 func runServeNotice(args []string, getenv func(string) string, stdout, stderr io.Writer, notice string) int {
 	// Several loggers share stderr (the level logger, the setup-code line,
 	// net/http's lines), each with its own lock: serialise them onto it.
@@ -757,7 +753,7 @@ func newHTTPServer(listen string, h http.Handler, logf func(level, format string
 // applySettings is settings.apply, which Save and Remove call while they
 // hold the settings lock. Saved settings take effect at once: the new
 // services replace the old ones and a fresh look starts (refresh, through
-// spawn). build is buildChecked with the role check (see keyRoles), so
+// spawn). build reads every secret through the role check (see keyRoles), so
 // settings with a secret in two roles do not build. The alert budget is kept (see notify's Carry): the same alert
 // settings keep the notifier itself. Nothing here waits on the network:
 // where alerts go is logged through spawn, as saying it can look the
@@ -815,19 +811,10 @@ type services struct {
 	// A3 actions-wiring: end
 }
 
-func buildServices(getenv func(string) string, logf func(string, string, ...any)) (*services, error) {
-	return buildChecked(getenv, logf, keyRoles{})
-}
-
-// buildChecked is buildServices with every secret the loaders read checked
-// against roles as it is read (secretReads): a secret in two roles is never
-// used, and stops the build, naming the two settings. It builds no writer.
-func buildChecked(getenv func(string) string, logf func(string, string, ...any), roles keyRoles) (*services, error) {
-	return buildActions(getenv, logf, roles, 0)
-}
-
-// buildActions is buildChecked that also builds the writers the verbs in
-// writing need (A3 actions-wiring, S4, S21): an arr.Writer for each
+// buildActions builds the services with every secret the loaders read
+// checked against roles as it is read (secretReads): a secret in two roles
+// is never used, and stops the build, naming the two settings. It also
+// builds the writers the verbs in writing need (A3 actions-wiring, S4, S21): an arr.Writer for each
 // Sonarr and Radarr set up while queue, search or import is on, and a
 // media.SeerrWriter while requests is on, from the same settings, read
 // through the same role check. Serve passes no verb under lockdown, so no

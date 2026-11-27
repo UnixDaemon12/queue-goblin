@@ -311,9 +311,6 @@ func (rt *actionRuntime) lookLoop() {
 // the end.
 type followCheck func(ctx context.Context) (audit.Followup, bool)
 
-// followups is how many follow-ups run now.
-func (rt *actionRuntime) followups() int { return int(rt.follows.Load()) }
-
 // follow polls check for act until it reports the end, for up to
 // followFor, then records timeout. It takes one of the limits' 4 slots,
 // or none and says so; it is bound to svc's generation: when that ends it

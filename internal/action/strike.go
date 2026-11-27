@@ -237,12 +237,6 @@ func (s *Strikes) Forget(session string) {
 	c.ended, c.seen = true, now
 }
 
-func (s *Strikes) sessions() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.by)
-}
-
 // sweepLocked drops counters untouched for StrikeKeep with no check in
 // flight: their sessions cannot live any longer.
 func (s *Strikes) sweepLocked(now time.Time) {

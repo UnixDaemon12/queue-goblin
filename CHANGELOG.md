@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### RC4 (unreleased)
+- **Security:** installer probes run as the validated service account,
+  with a cleared environment. Snapshot creation copies the saved program
+  without executing it; new snapshot version labels say `unknown`, and
+  older snapshots still restore by timestamp. Media-server responses mask the configured
+  key before they reach pages, history or alerts; oversized error details
+  are withheld. Automatic full alerts verify the actual LAN connection,
+  including after a DNS change. The pairing trust tradeoff is documented
+  in SECURITY.md; the shared protocol and its pins are unchanged.
+- **Commit stamp everywhere:** a release copy carries a COMMIT file beside
+  VERSION, and install.sh builds that commit in (it refuses a COMMIT that
+  is not a plain commit id). `compose.yaml` passes COMMIT to the image
+  build: `COMMIT=$(git rev-parse HEAD) docker compose up -d --build`, or
+  `COMMIT=$(cat COMMIT)` in a release copy; unset, it says unknown.
+- **Apps page:** the Add apps fold is one link per app; each app's own
+  Settings page says where its key is. The empty page is smaller.
+- **Fixes:** a pairing dismissal whose record was written but whose file
+  then failed to close is kept and reported as saved (before, it said it
+  failed, then took effect after a restart).
+- Docs: the platform guide says image publication is on hold.
+- Moved test-only helpers out of product files, including three unchanged
+  definitions in the shared pairing kit. The coordinated kit source pin
+  changes; the pairing protocol, specification and vectors stay unchanged.
+
 ### Release candidate 3 (2026-11-25)
 - **Sonarr 5 prerelease opt-in:** `QUEUE_GOBLIN_ACTIONS_PRERELEASE=sonarr5`
   (environment only; any other value stops the start) gives fix-it buttons

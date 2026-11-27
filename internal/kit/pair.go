@@ -68,15 +68,6 @@ func NewOpening() Opening {
 	return Opening{&st}
 }
 
-func openingFrom(priv []byte, nonce [32]byte) (Opening, error) {
-	e, err := ephemeralFrom(priv)
-	if err != nil {
-		return Opening{}, err
-	}
-	st := &openingState{eph: e, nonce: nonce}
-	return Opening{&st}, nil
-}
-
 func (o Opening) state() *openingState {
 	if o.key == nil || *o.key == nil {
 		return nil

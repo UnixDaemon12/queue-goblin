@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/UnixDaemon12/queue-goblin/internal/calllog"
+	"github.com/UnixDaemon12/queue-goblin/internal/redact"
 )
 
 const (
@@ -121,8 +122,9 @@ func (w web) getWithin(ctx context.Context, limit time.Duration, p string, q url
 // Jellyfin reads one Jellyfin server, or one Emby server: Jellyfin began as
 // a fork of Emby, and the calls Queue Goblin makes are the same on both.
 type Jellyfin struct {
-	w    web
-	name string // "Jellyfin" or "Emby"
+	w       web
+	name    string // "Jellyfin" or "Emby"
+	maskKey func(string) string
 }
 
 // NewJellyfin checks the address and key. Jellyfin 10.11+ accepts the key
@@ -149,7 +151,7 @@ func NewJellyfin(rawURL, key, version string) (*Jellyfin, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Jellyfin{w: w, name: "Jellyfin"}, nil
+	return &Jellyfin{w: w, name: "Jellyfin", maskKey: mediaKeyMasker(key)}, nil
 }
 
 // NewEmby checks the address and key of an Emby server, which takes the
@@ -169,7 +171,26 @@ func NewEmby(rawURL, key string) (*Jellyfin, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Jellyfin{w: w, name: embyName}, nil
+	return &Jellyfin{w: w, name: embyName, maskKey: mediaKeyMasker(key)}, nil
+}
+
+// Keep the key in a closure, as the auth header is, so printing a client
+// cannot expose it. Mask the exact credential in every decoded text field
+// before clipping: clipping first can leave part of a key behind.
+func mediaKeyMasker(key string) func(string) string {
+	return func(s string) string {
+		return strings.ReplaceAll(s, key, "***")
+	}
+}
+
+// Withhold oversized error text whole: clipping before redaction can leak
+// part of a credential, while running the regex redactor over the entire
+// response body would waste memory and CPU on an untrusted error.
+func (j *Jellyfin) cleanError(s string) string {
+	if len(s) > 16<<10 {
+		return "Details too long; check the media server."
+	}
+	return redact.Text(j.maskKey(s))
 }
 
 const embyName = "Emby"
@@ -230,10 +251,10 @@ func (j *Jellyfin) Read(ctx context.Context) (ServerStatus, error) {
 	if p := strings.ToLower(info.Product); p != "" {
 		other := map[string]string{"Jellyfin": "emby", embyName: "jellyfin"}[j.name]
 		if strings.Contains(p, other) || !strings.Contains(p, strings.ToLower(j.name)) {
-			return st, fmt.Errorf("%s: the server at this address says it is %q, not %s", j.w.name, clip(info.Product, 40), j.name)
+			return st, fmt.Errorf("%s: the server at this address says it is %q, not %s", j.w.name, clip(j.cleanError(info.Product), 40), j.name)
 		}
 	}
-	st.Version = clip(info.Version, 40)
+	st.Version = clip(j.maskKey(info.Version), 40)
 	var folders []struct {
 		Name           string   `json:"Name"`
 		CollectionType string   `json:"CollectionType"`
@@ -250,7 +271,10 @@ func (j *Jellyfin) Read(ctx context.Context) (ServerStatus, error) {
 		if len(locs) > maxLocations {
 			locs = locs[:maxLocations]
 		}
-		st.Libraries = append(st.Libraries, Library{Name: f.Name, Type: f.CollectionType, Locations: locs})
+		for k, loc := range locs {
+			locs[k] = j.maskKey(loc)
+		}
+		st.Libraries = append(st.Libraries, Library{Name: j.maskKey(f.Name), Type: j.maskKey(f.CollectionType), Locations: locs})
 	}
 	var counts struct {
 		Movies   int `json:"MovieCount"`
@@ -285,7 +309,7 @@ func (j *Jellyfin) Read(ctx context.Context) (ServerStatus, error) {
 		}
 		if t.Last != nil {
 			st.Scan.Never = false
-			st.Scan.Result, st.Scan.Error = t.Last.Status, clip(t.Last.Error, 300)
+			st.Scan.Result, st.Scan.Error = j.maskKey(t.Last.Status), clip(j.cleanError(t.Last.Error), 300)
 			if ts, err := time.Parse(time.RFC3339Nano, t.Last.End); err == nil {
 				st.Scan.Ended = ts
 			}

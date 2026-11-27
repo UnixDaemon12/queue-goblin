@@ -335,7 +335,7 @@ var warnf = func(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "queue-goblin: warning: "+format+"\n", args...)
 }
 
-// serveLog is queue-goblin serve's log while it runs (see runServe), else nil.
+// serveLog is queue-goblin serve's log while it runs (see runServeNotice), else nil.
 var serveLog atomic.Pointer[func(level, format string, args ...any)]
 
 var warnedFiles sync.Map // key files already warned about

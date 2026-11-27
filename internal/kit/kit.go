@@ -97,10 +97,6 @@ var fieldCounts = map[string]int{
 	stepBoxP:          2,
 }
 
-// signedLabels are the labels whose frames are signed with Ed25519; each
-// signature type must fail as every other (6.1).
-var signedLabels = []string{LabelRequest, LabelResponse, LabelRotate, LabelPop}
-
 // Failure kinds. Every error the kit returns matches exactly one of them
 // with errors.Is; none holds key material, a code or a body.
 var (

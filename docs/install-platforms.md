@@ -7,8 +7,10 @@ setup code from its log, choose a password, and add your apps under
 ## What every platform gets
 
 - **Image:** `ghcr.io/unixdaemon12/queue-goblin:latest` by default, with optional
-  fixed release or digest. The release workflow defines this official
-  repository and stable latest tag; publication is not verified here.
+  fixed release or digest. No image is published yet: publication is on
+  hold, and the image workflow refuses to publish. Until the hold is lifted
+  this default cannot be pulled; build from a checkout instead (see
+  [install.md](install.md#b-docker-container)).
 - **Published stack:** optional `QUEUE_GOBLIN_IMAGE_REF=:1.2.3` or
   `QUEUE_GOBLIN_IMAGE_REF=@sha256:<64 lowercase hex characters>`. It binds loopback
   only; use a host TLS reverse proxy. Review networking for container-only
